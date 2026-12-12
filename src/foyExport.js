@@ -174,25 +174,49 @@ function scalePage(c,d,rec){
 export function renderFoyPages(record){
  record=normalizeRecord(record);
  const cfg=configs[record.type]||configs.two;
- // 2'li föy de 3'lü föy gibi üç sütun kullanır; cihaz başına ölçüm satırı sayısı korunur.
- const per=record.type==='scale'?1:cfg.cols*(record.type==='laser'?2:4);
+ const compact=record.type==='two'||record.type==='three';
+ const cols=cfg.cols;
+ const baseRows=record.type==='two'?2:record.type==='three'?4:record.type==='laser'?2:1;
+ const left=43,top=compact?73:135,gap=compact?8:10;
+ const cw=(W-86-gap*(cols-1))/cols;
+ const baseBlockH=compact?233:415;
+ const availableHeight=H-67-top;
  const batches=[];
- for(let i=0;i<record.devices.length;i+=per)batches.push(record.devices.slice(i,i+per));
+ if(record.type==='scale'){
+   for(let i=0;i<record.devices.length;i++)batches.push({devices:[record.devices[i]],rows:1,blockH:415});
+ }else{
+   for(let i=0;i<record.devices.length;){
+     // Açıklama uzadıkça cihaz kartını büyüt; sığmayan cihazları sonraki sayfaya aktar.
+     // Böylece açıklama metni dört satırda kesilmez ve ölçüm alanları korunur.
+     let rows=baseRows,batch,blockH;
+     while(true){
+       const per=cols*rows;
+       batch=record.devices.slice(i,i+per);
+       const maxLines=Math.max(1,...batch.map(d=>{
+         const probe=document.createElement('canvas').getContext('2d');
+         probe.font='12px Arial, sans-serif';
+         return wrapLines(probe,d.notes,cw-14,12,999).length;
+       }));
+       const requiredH=Math.max(baseBlockH,baseBlockH+(maxLines-4)*13);
+       const maxBlockH=(availableHeight-gap*(rows-1))/rows;
+       if(requiredH<=maxBlockH || rows===1){blockH=Math.min(requiredH,maxBlockH);break;}
+       rows--;
+     }
+     batches.push({devices:batch,rows,blockH});
+     i+=batch.length;
+   }
+ }
  return batches.map((batch,page)=>{
   const {canvas,c}=canvasPage();
-  const compact=record.type==='two'||record.type==='three';
   if(record.type==='scale'){
-   scalePage(c,batch[0],record);
+   scalePage(c,batch.devices[0],record);
   }else{
    text(c,txt(record.title||'Kalibrasyon Föyü').toLocaleUpperCase('tr-TR'),W/2,compact?28:57,compact?15:19,true,710,'center');
    text(c,date(record.date)+(record.customer?' · '+record.customer:''),W-44,compact?46:88,compact?10:11,false,350,'right');
    line(c,42,compact?59:106,W-84);
-   const left=43,top=compact?73:135,gap=compact?8:10;
-   const cw=(W-86-gap*(cfg.cols-1))/cfg.cols;
-   const blockH=compact?233:415;
-   batch.forEach((d,i)=>{
-    const col=i%cfg.cols,row=Math.floor(i/cfg.cols);
-    instrument(c,d,record,left+col*(cw+gap),top+row*(blockH+gap),cw,blockH,record.type==='laser');
+   batch.devices.forEach((d,i)=>{
+    const col=i%cols,row=Math.floor(i/cols);
+    instrument(c,d,record,left+col*(cw+gap),top+row*(batch.blockH+gap),cw,batch.blockH,record.type==='laser');
    });
   }
   if(record.type!=='scale'){
