@@ -1,6 +1,61 @@
 // Föy tipine göre ölçüm satırlarını ve seri cihaz adlarını tek noktadan yönetir.
 export const REQUIRED_ROWS = {two:2, three:3, laser:4, scale:5};
 
+// Kullanıcının gönderdiği "Terazi Kalibrasyon Ölçüm Paketleri" tablosundaki değerler.
+// Kapasiteler gram cinsindendir; aynı kapasitede birden fazla satır varsa çözünürlükle eşleştirilir.
+const SCALE_PROFILES = [
+  {capacity:220,resolution:'0,00001/0,0001 g',min:'50',loads:['','100','150','200','220'],repeat:'200',corner:'100'},
+  {capacity:600,resolution:'0,01 g',min:'2',loads:['','150','300','450','600'],repeat:'500',corner:'200'},
+  {capacity:1000,resolution:'0,001 g',min:'0,02',loads:['','250','500','750','1000'],repeat:'500',corner:'500'},
+  {capacity:2000,resolution:'0,01 g',min:'5',loads:['','500','1000','1500','2000'],repeat:'1000',corner:'650'},
+  {capacity:4000,resolution:'0,01 g',min:'5',loads:['','1000','2000','3000','4000'],repeat:'2000',corner:'2000'},
+  {capacity:5000,resolution:'0,5 g',min:'10',loads:['','1250','2500','3750','5000'],repeat:'2500',corner:'2000'},
+  {capacity:5000,resolution:'1 g',min:'20',loads:['','1250','2500','3750','5000'],repeat:'2500',corner:'2000'},
+  {capacity:6000,resolution:'1 g / 2 g',min:'20',loads:['','1500','3000','4500','6000'],repeat:'5000',corner:'2000'},
+  {capacity:10000,resolution:'1 g',min:'20',loads:['','2500','5000','7500','10000'],repeat:'5000',corner:'5000'},
+  {capacity:10000,resolution:'2 g',min:'40',loads:['','2500','5000','7500','10000'],repeat:'5000',corner:'5000'},
+  {capacity:15000,resolution:'2 g',min:'40',loads:['','3750','7500','11250','15000'],repeat:'10000',corner:'5000'},
+  {capacity:30000,resolution:'5 g',min:'100',loads:['','7500','15000','22500','30000'],repeat:'20000',corner:'10000'},
+  {capacity:30000,resolution:'5 g / 10 g',min:'200',loads:['','7500','15000','22500','30000'],repeat:'20000',corner:'10000'},
+  {capacity:35000,resolution:'0,1 g',min:'50',loads:['','5000','10000','15000','20000'],repeat:'20000',corner:'10000'},
+  {capacity:50000,resolution:'10 g',min:'200',loads:['','12500','25000','37500','50000'],repeat:'25000',corner:'20000'},
+  {capacity:150000,resolution:'50 g',min:'1000',loads:['','37500','75000','112500','150000'],repeat:'100000',corner:'50000'},
+  {capacity:1000000,resolution:'200 g',min:'4000',loads:['','250000','500000','750000','1000000'],repeat:'500000',corner:'500000'},
+];
+const normResolution=s=>String(s??'').toLocaleLowerCase('tr-TR').replace(/\s+/g,'').replace(/,/g,'.');
+export function scaleProfile(range,resolution=''){
+  const capacity=capacityGrams(range);
+  if(capacity===null)return null;
+  const matches=SCALE_PROFILES.filter(p=>p.capacity===capacity);
+  if(!matches.length)return null;
+  const wanted=normResolution(resolution);
+  const matched=wanted && matches.find(p=>{
+    const normalized=normResolution(p.resolution);
+    return normalized===wanted || normalized.split('/').some(part=>part===wanted);
+  });
+  return matched || matches[0];
+}
+function sameValue(a,b){return String(a??'').trim().replace(',','.')===String(b??'').trim().replace(',','.');}
+export function updateScaleProfile(device,newRange,newResolution=device?.resolution||''){
+  const old=device?._scaleAutoProfile || scaleProfile(device?.range,device?.resolution||'');
+  const next=scaleProfile(newRange,newResolution);
+  if(!next)return old?{_scaleAutoProfile:old}:null;
+  const loads=Array.from({length:5},(_,i)=>{
+    const current=String(device?.loads?.[i]??'');
+    if(device?._scaleManual?.loads?.[i])return current;
+    const oldValue=i===0?(old?.min??''):(old?.loads?.[i]??'');
+    const nextValue=i===0?next.min:next.loads[i];
+    return !current.trim() || (old && sameValue(current,oldValue)) ? nextValue : current;
+  });
+  const updateAuto=(key,current,oldValue,nextValue)=>device?._scaleManual?.[key] ? current : (!String(current??'').trim() || (old && sameValue(current,oldValue)) ? nextValue : current);
+  return {
+    loads,
+    _scaleAutoProfile:next,
+    repeatLoad:updateAuto('repeatLoad',device?.repeatLoad,old?.repeat,next.repeat),
+    eccentricLoad:updateAuto('eccentricLoad',device?.eccentricLoad,old?.corner,next.corner)
+  };
+}
+
 export function normalizeRecord(record){
   if (!record || !Array.isArray(record.devices)) return record;
   const expected = REQUIRED_ROWS[record.type] || 2;
@@ -9,9 +64,8 @@ export function normalizeRecord(record){
     const filled = measurements.length >= expected ? measurements :
       [...measurements, ...Array.from({length:expected-measurements.length},()=>({ref:'',reading:''}))];
     if(record.type!=='scale')return {...device,measurements:filled};
-    // Eski kayıtların boş oran alanlarını da bir defaya mahsus kapasiteden doldur.
-    const loads = updateScaleLoads(device.loads||[], '', device.range||'');
-    return {...device,measurements:filled,...(loads?{loads}:{})};
+    // Ölçüm alanlarını koru; boşaltılmış otomatik değerler açılışta yeniden doldurulmaz.
+    return {...device,measurements:filled};
   })};
 }
 
@@ -74,13 +128,14 @@ export function suggestedScaleLoads(range){
 
 // Manuel düzeltilen yükleri koru; sadece boş veya önceki aralıktan otomatik gelenleri yenile.
 export function updateScaleLoads(currentLoads, oldRange, newRange){
-  const previous=suggestedScaleLoads(oldRange);
-  const next=suggestedScaleLoads(newRange);
+  const old=scaleProfile(oldRange);
+  const next=scaleProfile(newRange);
+  if(!next)return Array.from({length:5},(_,i)=>String(currentLoads?.[i]??''));
   return Array.from({length:5},(_,i)=>{
     const present=String(currentLoads?.[i]??'');
-    if(i===0)return present;
-    const normalized=s=>String(s).trim().replace(',', '.');
-    if(!present.trim() || (previous && normalized(present)===normalized(previous[i]))) return next?.[i]??'';
+    const oldValue=i===0?(old?.min??''):old?.loads?.[i]??'';
+    const nextValue=i===0?next.min:next.loads[i];
+    if(!present.trim() || (old && sameValue(present,oldValue)))return nextValue;
     return present;
   });
 }

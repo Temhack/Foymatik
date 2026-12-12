@@ -6,7 +6,7 @@ const W=794,H=1123;
 const safe=s=>String(s||'foy').replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ_-]+/g,'-').slice(0,55);
 const txt=v=>String(v??'');
 const date=s=>s&&String(s).includes('-')?String(s).split('-').reverse().join('.'):txt(s);
-const configs={two:{cols:2,rows:2},three:{cols:3,rows:3},laser:{cols:3,rows:4},scale:{cols:1,rows:5}};
+const configs={two:{cols:3,rows:2},three:{cols:3,rows:3},laser:{cols:3,rows:4},scale:{cols:1,rows:5}};
 function canvasPage(){const canvas=document.createElement('canvas');canvas.width=W*2;canvas.height=H*2;const c=canvas.getContext('2d');if(!c)throw Error('Canvas kullanılamıyor');c.scale(2,2);c.fillStyle='#fff';c.fillRect(0,0,W,H);c.fillStyle='#111';c.strokeStyle='#151515';c.lineWidth=1.25;return {canvas,c}}
 function text(c,s,x,y,size=13,bold=false,max=500,align='left'){c.font=`${bold?'bold ':''}${size}px Arial, sans-serif`;c.fillStyle='#101010';c.textAlign=align;c.textBaseline='middle';let line=txt(s);while(c.measureText(line).width>max&&line.length>3)line=line.slice(0,-2);c.fillText(line,x,y);c.textAlign='left'}
 function line(c,x,y,w,h=0){c.beginPath();c.moveTo(x,y);c.lineTo(x+w,y+h);c.stroke()}
@@ -37,17 +37,19 @@ function wrapLines(c,value,maxWidth,fontSize=12,maxLines=4){
   return result;
 }
 function instrument(c,d,rec,x,y,w,h,laser){
-  const triple=rec.type==='three';
   const compact=!laser && h<260;
-  const metaH=compact?(triple?23:24):36;
-  const noteH=compact?(triple?34:56):(!laser?Math.max(20,h-144-60-((d.measurements||[]).length*44)):20);
+  const metaH=compact?23:36;
+  const baseNoteH=compact?34:(!laser?Math.max(20,h-144-60-((d.measurements||[]).length*44)):20);
   const label=w*.40;
   const meta=[['Tarih',date(d.date||rec.date)],['Varlık No',d.asset],['Referans',d.reference||rec.reference],[rec.operatorLabel||'Kal. Yapan',d.operator||rec.operator]];
   meta.forEach((r,i)=>{cell(c,r[0],x,y+i*metaH,label,metaH,{bold:true,size:compact?10:10});cell(c,r[1],x+label,y+i*metaH,w-label,metaH,{size:compact?11:12})});
   const notesY=y+metaH*4;
-  rect(c,x,notesY,w,noteH);
   const noteSize=compact?12:11;
   const lineH=compact?13:14;
+  const noteLines=wrapLines(c,d.notes,w-14,noteSize,99).length;
+  const maxNoteH=Math.max(baseNoteH,h-metaH*4-36-(d.measurements||[]).length*14-8-(laser&&((d.measurements||[]).length>2)?28:0));
+  const noteH=compact?Math.max(baseNoteH,Math.min(maxNoteH,8+noteLines*lineH)):baseNoteH;
+  rect(c,x,notesY,w,noteH);
   const available=Math.max(1,Math.floor((noteH-8)/lineH));
   wrapLines(c,d.notes,w-14,noteSize,available).forEach((t,i)=>text(c,t,x+7,notesY+8+i*lineH+lineH/2,noteSize,false,w-14));
   const headY=notesY+noteH;
@@ -59,7 +61,7 @@ function instrument(c,d,rec,x,y,w,h,laser){
   let yy=headY+headerH;
   const rows=d.measurements||[];
   const lazerBar=laser&&rows.length>2?28:0;
-  const rh=compact?(triple?(y+h-yy-lazerBar)/Math.max(1,rows.length):22):Math.min(44,Math.max(22,(y+h-yy-lazerBar)/Math.max(1,rows.length)));
+  const rh=compact?Math.max(14,(y+h-yy-lazerBar)/Math.max(1,rows.length)):Math.min(44,Math.max(22,(y+h-yy-lazerBar)/Math.max(1,rows.length)));
   rows.forEach((r,i)=>{if(laser&&i===2){cell(c,'LAZER',x,yy,w,28,{center:true,bold:true,size:12});yy+=28;}
     cell(c,r.ref,x,yy,w*.48,rh,{center:true,size:compact?12:13});
     cell(c,r.reading,x+w*.48,yy,w*.52,rh,{center:true,size:compact?12:13});yy+=rh;
@@ -92,13 +94,14 @@ function scalePage(c,d,rec){
     }
     y+=rowH;
   });
-  const labelW=leftLabel+leftValue, noteW=w-labelW, noteH=105;
+  const labelW=leftLabel+leftValue, noteW=w-labelW;
+  const noteLines=wrapLines(c,d.notes||'',noteW-18,12,99);
+  const noteH=Math.max(105,Math.min(155,24+noteLines.length*16));
   rect(c,x,y,labelW,noteH);
   text(c,'Etiket Kontrolü:',x+7,y+17,12,true,labelW-14);
   // DİKKAT: Etiket kutusunun kalanına hiçbir metin, resim veya örnek etiket çizilmez.
   rect(c,x+labelW,y,noteW,noteH);
-  const noteText=wrapLines(c,d.notes||'',noteW-18,12,6);
-  noteText.forEach((t,i)=>text(c,t,x+labelW+9,y+19+i*16,12,false,noteW-18));
+  noteLines.forEach((t,i)=>text(c,t,x+labelW+9,y+19+i*16,12,false,noteW-18));
   y+=noteH;
   const band=(label)=>{
     c.fillStyle='#f2f3f4'; c.fillRect(x,y,w,26); c.fillStyle='#111';
@@ -126,9 +129,9 @@ function scalePage(c,d,rec){
   band('TEKRARLANABİLİRLİK TESTİ');
   const left=w*.45, testRight=w-left;
   rect(c,x,y,left,195);
-  text(c,'Uygulanan Yük, L  [g]',x+left/2,y+63,13,true,left-18,'center');
+  text(c,'Uygulanan Yük, L [g]',x+10,y+27,12,true,left-68);
+  text(c,d.repeatLoad||'',x+left-12,y+27,15,true,62,'right');
   text(c,'0,5 Max ≤ L ≤ Max',x+left/2,y+88,12,true,left-18,'center');
-  text(c,d.repeatLoad||'',x+left/2,y+121,16,false,left-20,'center');
   cell(c,'Gösterge Değeri  I  [g]',x+left,y,testRight,31,{center:true,bold:true,size:12});
   (d.repeat||[]).slice(0,5).forEach((v,i)=>cell(c,v,x+left,y+31+i*32.8,testRight,32.8,{size:13}));
   y+=195;
@@ -140,9 +143,9 @@ function scalePage(c,d,rec){
   y+=31;
   const eccH=5*36;
   rect(c,x,y,loadW,eccH);
-  text(c,'Uygulanan Yük, L  [g]',x+loadW/2,y+56,12,true,loadW-16,'center');
+  text(c,'Uygulanan Yük, L [g]',x+10,y+27,12,true,loadW-68);
+  text(c,d.eccentricLoad||'',x+loadW-12,y+27,15,true,62,'right');
   text(c,'L > Max / 3',x+loadW/2,y+80,12,true,loadW-16,'center');
-  text(c,d.eccentricLoad||'',x+loadW/2,y+116,16,false,loadW-16,'center');
   (d.eccentric||[]).slice(0,5).forEach((v,i)=>{
     cell(c,String(i+1),x+loadW,y+i*36,30,36,{center:true,bold:true,size:12});
     cell(c,v,x+loadW+30,y+i*36,measureW-30,36,{size:13});
@@ -171,7 +174,7 @@ function scalePage(c,d,rec){
 export function renderFoyPages(record){
  record=normalizeRecord(record);
  const cfg=configs[record.type]||configs.two;
- // 2'li/3'lü föylerde A4 üzerinde dört cihaz sırası; 3'lü föyde üç ölçüm satırı bulunur.
+ // 2'li föy de 3'lü föy gibi üç sütun kullanır; cihaz başına ölçüm satırı sayısı korunur.
  const per=record.type==='scale'?1:cfg.cols*(record.type==='laser'?2:4);
  const batches=[];
  for(let i=0;i<record.devices.length;i+=per)batches.push(record.devices.slice(i,i+per));
