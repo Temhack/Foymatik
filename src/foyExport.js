@@ -171,7 +171,21 @@ function scalePage(c,d,rec){
   [[-21,-20,3],[-21,24,2],[21,-20,4],[21,24,5]].forEach(([dx,dy,n])=>text(c,String(n),circleX+dx,circleY+dy,10,true,10,'center'));
   // Son satır y = 1073; A4 kağıdın altından 50px güvenli pay.
 }
-export function renderFoyPages(record){
+
+export function getMinBoxSize(recordType, device){
+  const rowsCount=(device?.measurements||[]).length || (recordType==='laser'?4:recordType==='three'?3:2);
+  const laser=recordType==='laser';
+  if(laser){
+    const minW=145;
+    const minH=36*4 + 20 + 60 + (rowsCount>2?28:0) + rowsCount*22;
+    return {minW,minH};
+  }
+  const minW=130;
+  const minH=23*4 + 34 + 36 + rowsCount*15;
+  return {minW,minH};
+}
+
+export function computeFoyLayout(record){
  record=normalizeRecord(record);
  const cfg=configs[record.type]||configs.two;
  const compact=record.type==='two'||record.type==='three';
@@ -206,22 +220,100 @@ export function renderFoyPages(record){
      i+=batch.length;
    }
  }
- return batches.map((batch,page)=>{
-  const {canvas,c}=canvasPage();
+ const customBoxes=record.boxSizes||{};
+ const pages=batches.map((batch,page)=>{
   if(record.type==='scale'){
-   scalePage(c,batch.devices[0],record);
+   return {page,isScale:true,devices:batch.devices,boxes:[]};
+  }
+  const boxes=[];
+  const rowCount=Math.ceil(batch.devices.length/cols);
+  const colWidths=Array.from({length:cols},(_,col)=>{
+    let w=cw;
+    for(let r=0;r<rowCount;r++){
+      const d=batch.devices[r*cols+col];
+      if(d && customBoxes[d.id]?.w) w=Math.max(w,customBoxes[d.id].w);
+    }
+    return w;
+  });
+  const totalCustomW=colWidths.reduce((a,b)=>a+b,0)+gap*(cols-1);
+  const maxPageW=W-86;
+  const scaleW=totalCustomW>maxPageW ? maxPageW/totalCustomW : 1;
+  const finalColWidths=colWidths.map(w=>w*scaleW);
+  const colX=[];
+  let curX=left;
+  for(let col=0;col<cols;col++){
+    colX.push(curX);
+    curX+=finalColWidths[col]+gap;
+  }
+  const rowHeights=Array.from({length:rowCount},(_,r)=>{
+    let h=batch.blockH;
+    for(let col=0;col<cols;col++){
+      const d=batch.devices[r*cols+col];
+      if(d && customBoxes[d.id]?.h) h=Math.max(h,customBoxes[d.id].h);
+    }
+    return h;
+  });
+  const totalCustomH=rowHeights.reduce((a,b)=>a+b,0)+gap*(rowCount-1);
+  const scaleH=totalCustomH>availableHeight ? availableHeight/totalCustomH : 1;
+  const finalRowHeights=rowHeights.map(h=>h*scaleH);
+  const rowY=[];
+  let curY=top;
+  for(let r=0;r<rowCount;r++){
+    rowY.push(curY);
+    curY+=finalRowHeights[r]+gap;
+  }
+  batch.devices.forEach((d,i)=>{
+   const col=i%cols,row=Math.floor(i/cols);
+   const {minW,minH}=getMinBoxSize(record.type,d);
+   const cellMaxW=finalColWidths[col];
+   const cellMaxH=finalRowHeights[row];
+   const desiredW=customBoxes[d.id]?.w ? customBoxes[d.id].w*scaleW : cellMaxW;
+   const desiredH=customBoxes[d.id]?.h ? customBoxes[d.id].h*scaleH : cellMaxH;
+   const w=Math.max(Math.min(minW,cellMaxW),Math.min(desiredW,cellMaxW));
+   const h=Math.max(Math.min(minH,cellMaxH),Math.min(desiredH,cellMaxH));
+   const x=colX[col];
+   const y=rowY[row];
+   boxes.push({
+    device:d,
+    deviceId:d.id,
+    col,
+    row,
+    x,
+    y,
+    w,
+    h,
+    defaultW:cw,
+    defaultH:batch.blockH,
+    minW,
+    minH,
+    maxW:maxPageW - (cols-1)*(minW+gap),
+    maxH:availableHeight - (rowCount-1)*(minH+gap)
+   });
+  });
+  return {page,isScale:false,compact,cols,rows:batch.rows,gap,left,top,availableHeight,maxPageW,boxes};
+ });
+ return {record,W,H,pages};
+}
+
+export function renderFoyPages(record){
+ const layout=computeFoyLayout(record);
+ record=layout.record;
+ return layout.pages.map((p,page)=>{
+  const {canvas,c}=canvasPage();
+  if(p.isScale){
+   scalePage(c,p.devices[0],record);
   }else{
+   const compact=p.compact;
    text(c,txt(record.title||'Kalibrasyon Föyü').toLocaleUpperCase('tr-TR'),W/2,compact?28:57,compact?15:19,true,710,'center');
    text(c,date(record.date)+(record.customer?' · '+record.customer:''),W-44,compact?46:88,compact?10:11,false,350,'right');
    line(c,42,compact?59:106,W-84);
-   batch.devices.forEach((d,i)=>{
-    const col=i%cols,row=Math.floor(i/cols);
-    instrument(c,d,record,left+col*(cw+gap),top+row*(batch.blockH+gap),cw,batch.blockH,record.type==='laser');
+   p.boxes.forEach(b=>{
+    instrument(c,b.device,record,b.x,b.y,b.w,b.h,record.type==='laser');
    });
   }
-  if(record.type!=='scale'){
+  if(!p.isScale){
    line(c,42,H-67,W-84);
-   text(c,`Ölçüm kayıt föyü · ${page+1} / ${batches.length}`,44,H-48,10);
+   text(c,`Ölçüm kayıt föyü · ${page+1} / ${layout.pages.length}`,44,H-48,10);
    text(c,txt(record.operator?(record.operatorLabel||'Kal. Yapan')+': '+record.operator:''),W-44,H-48,10,false,300,'right');
   }
   return canvas;
