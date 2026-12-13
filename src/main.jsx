@@ -308,37 +308,45 @@ function App(){const [records,setRecords]=useState(storageRead);const [active,se
  {screen==='info'&&<section className="content info-page"><div className="section-heading"><div><span className="eyebrow">UYGULAMA REHBERİ · {APP_VERSION}</span><h1>Föymatik Hakkında</h1><p>Saha kalibrasyon ve doğrulama ölçümlerini hızlıca kayıt altına alıp A4 baskı formatında dışa aktarman için tasarlandı.</p></div><button className="primary" onClick={()=>setScreen('home')}><Plus size={17}/> Yeni föy</button></div>
  <div className="info-grid">
   <div className="info-card">
-   <div className="info-card-head"><ClipboardList size={19}/><h3>Föy Türleri</h3></div>
+   <div className="info-card-head"><ClipboardList size={19}/><h3>Föy Türleri ve Alanları</h3></div>
    <ul>
-    <li><b>2’li ve 3’lü Föy:</b> Yan yana 3 cihaz düzeninde standart sıcaklık/ölçüm kayıtları.</li>
-    <li><b>Lazer Termometre:</b> 2 normal ölçüm + 2 lazer ölçüm satırlı kalibrasyon föyü.</li>
-    <li><b>Terazi Kalibrasyon:</b> Gösterge hatası, tekrarlanabilirlik ve merkez dışı yükleme testleri için tam sayfa A4 form.</li>
+    <li><b>2’li Föy:</b> 3 sütun düzeninde cihaz başı 2 ölçüm satırlı standart föy.</li>
+    <li><b>3’lü Föy:</b> 3 sütun düzeninde cihaz başı 3 ölçüm satırlı çoklu ölçüm föyü.</li>
+    <li><b>Lazer Termometre:</b> 2 normal ölçüm + <b>LAZER</b> ara başlığı altında 2 lazer ölçüm satırı.</li>
+    <li><b>Terazi Kalibrasyon:</b> Tam sayfa A4 formda gösterge hatası (Min, %25, %50, %75, %100), tekrarlanabilirlik ve merkez dışı yükleme testleri.</li>
+    <li><b>Kal. Yapan / Val. Yapan Değişimi:</b> Genel föy bilgilerindeki satır etiketi tek tuşla <b>Kal. Yapan</b> ve <b>Val. Yapan</b> arasında değiştirilebilir.</li>
+    <li><b>Cihaza Özel Alanlar:</b> Her cihaz için ayrı varlık no, referans, ölçümü yapan kişi, tarih ve not/açıklama girilebilir (boş bırakılırsa ortak föy bilgileri kullanılır).</li>
    </ul>
   </div>
   <div className="info-card">
-   <div className="info-card-head"><Settings2 size={19}/><h3>Hızlı Veri Girişi</h3></div>
+   <div className="info-card-head"><Scale size={19}/><h3>Terazi Otomatik Yük Hesabı</h3></div>
    <ul>
-    <li><b>Seri Cihaz Ekleme:</b> Ön ek ve numara aralığı girerek onlarca cihazı tek seferde oluştur.</li>
-    <li><b>Toplu Ölçüm Girişi:</b> Cihaz kodu ve ölçüm değerlerini satır satır yapıştırarak otomatik doldur.</li>
-    <li><b>Referans Kopyalama:</b> Önceki cihazın referans ve yük değerlerini tek tıkla yeni cihaza aktar.</li>
+    <li><b>Kapasite ile Otomatik Doldurma:</b> Terazi föyünde <b>Çalışma aralığı</b> alanına birimle kapasite girildiğinde (ör. <code>15 kg</code>, <code>6/15 kg</code>, <code>15000 g</code>) profildeki <b>Min</b>, <b>%25, %50, %75, %100</b>, <b>tekrarlanabilirlik</b> ve <b>merkez dışı (köşe)</b> test yükleri otomatik gelir.</li>
+    <li><b>Çözünürlük Eşleştirme:</b> Aynı kapasitede farklı çözünürlük seçenekleri varsa <b>Çözünürlük</b> alanı da dikkate alınarak uygun profil seçilir.</li>
+    <li><b>Manuel Müdahale Koruması:</b> Otomatik gelen yükleri istediğin gibi değiştirebilir veya silebilirsin; elle düzenlediğin alanlar korunur.</li>
+    <li><b>Etiket Alanı:</b> Terazi çıktısında fiziksel kalibrasyon etiketini sonradan yapıştırabilmen için etiket alanı boş bırakılır.</li>
    </ul>
   </div>
   <div className="info-card">
-   <div className="info-card-head"><Move size={19}/><h3>Kutu Boyutlandırma</h3></div>
+   <div className="info-card-head"><Settings2 size={19}/><h3>Hızlı Veri Girişi ve Klavye Yardımcıları</h3></div>
    <ul>
-    <li><b>Kutuları Düzenle:</b> Önizleme ekranında kutuları seçip kenar veya köşelerinden sürükleyerek boyutlandır.</li>
-    <li><b>Sabit Alanlar:</b> Üst bilgi satırları ve alt ölçüm tablosu orijinal ölçüsünde kalır; yalnızca açıklama kutusu genişler.</li>
-    <li><b>Çoklu Seçim:</b> Birden fazla kutuyu aynı anda boyutlandırmak için <b>Shift + Tıkla</b> kullan.</li>
+    <li><b>Seri Cihaz Ekleme:</b> Ön ek, başlangıç ve bitiş numarası girerek tek seferde seri numaralı cihazlar oluşturabilirsin (mevcut cihazlar korunur, aynı kodlar tekrar eklenmez).</li>
+    <li><b>Toplu Ölçüm Girişi:</b> Terazi dışındaki föylerde her satıra <code>CİHAZ_KODU ref1 okuma1 ref2 okuma2...</code> formatında yapıştırarak tüm cihazları ve ölçümleri tek seferde aktarabilirsin.</li>
+    <li><b>Önceki Referansı Kopyala:</b> Yeni cihazda tek tıkla bir önceki cihazın referans ve uygulanan yük değerlerini kopyalayıp gösterge değerlerini koruyabilirsin.</li>
+    <li><b>Eksi (−) Tuşu ve Hazır Referanslar:</b> Mobil/sayısal klavyelerde <b>−</b> düğmesiyle değer işaretini çevirebilir, seçili ölçüm satırına hazır referans değerlerini (<code>-18,00</code>, <code>90,00</code>, <code>15,00</code>, <code>1,00</code>, <code>5,00</code>) tek dokunuşla ekleyebilirsin.</li>
+    <li><b>Föy Kopyalama ve Silme:</b> Mevcut föyü <b>Kopyala</b> ile çoğaltabilir veya cihaz/föy bazında silebilirsin.</li>
    </ul>
   </div>
   <div className="info-card">
-   <div className="info-card-head"><Save size={19}/><h3>Kayıt ve Çıktı</h3></div>
+   <div className="info-card-head"><Move size={19}/><h3>Önizleme, Kutu Düzenleme ve Dışa Aktarma</h3></div>
    <ul>
-    <li><b>Otomatik Kayıt:</b> Tüm değişiklikler internet gerektirmeden tarayıcı hafızasında anında saklanır.</li>
-    <li><b>Dışa Aktarma:</b> Hazırladığın föyleri tek tıkla <b>PDF</b>, <b>PNG</b> veya <b>Excel (.xlsx)</b> olarak indirebilirsin.</li>
+    <li><b>Kutuları Düzenle:</b> Föy önizleme ekranında kutuları seçip sol/sağ kenardan genişliğini, alt kenardan yüksekliğini veya köşeden boyutlandırabilirsin; <b>Shift + Tıkla</b> ile çoklu seçim yapabilirsin.</li>
+    <li><b>Yalnızca Açıklama Genişler:</b> Boyutlandırmada <b>Tarih, Varlık No, Referans, Kal./Val. Yapan</b> satırları ve alt ölçüm tablosu orijinal ölçüsünde kalır; değişim yalnızca <b>açıklama kutusuna</b> yansır. Gerektiğinde <b>Varsayılana Dön</b> ile sıfırlayabilirsin.</li>
+    <li><b>Otomatik Kayıt ve Arşiv:</b> Tüm kayıtlar tarayıcı hafızasında (<code>localStorage</code>) otomatik saklanır; <b>Kayıtlı föyler</b> ekranından kaldığın yerden devam edebilir veya sol üstteki <b>Föymatik</b> logosuna tıklayarak <b>Yeni föy</b> sayfasına dönebilirsin.</li>
+    <li><b>PDF, PNG ve Excel (.xlsx):</b> Hazırladığın föyleri tek tıkla çok sayfalı <b>PDF</b>, <b>PNG</b> görsel veya filtreli <b>Excel (.xlsx)</b> tablosu olarak dışa aktarabilirsin.</li>
    </ul>
   </div>
- </div></section>}
+ </div></section>
  {screen==='editor'&&current&&<section className="workspace"><div className="editor-heading"><button className="back" onClick={()=>setScreen('records')}><ArrowLeft size={17}/> Föylerim</button><div className="heading-line"><div><span className="eyebrow">{TYPES[current.type].label.toLocaleUpperCase('tr-TR')}</span><h1>{current.title}</h1><span className="muted">{current.devices.length} cihaz · otomatik kaydediliyor</span></div><button className="secondary" onClick={duplicate}><Copy size={16}/> Kopyala</button></div></div><div className="editor-tabs"><button className={view==='edit'?'active':''} onClick={()=>{setView('edit');setBoxEditMode(false)}}><Pencil size={16}/> Veri girişi</button><button className={view==='preview'?'active':''} onClick={()=>setView('preview')}><FileText size={16}/> Föy önizleme</button></div>
  {view==='edit'?<div className="editor-layout"><div className="entry-panel"><div className="panel-title"><Settings2 size={18}/><h2>Genel föy bilgileri</h2></div><div className="fields two-col"><Input label="Föy başlığı" value={current.title} onChange={v=>patch({title:v})}/><Input type="date" label="Kalibrasyon tarihi" value={current.date} onChange={v=>patch({date:v})}/><div className="operator-field"><Input label="Ölçümü yapan" value={current.operator} onChange={v=>patch({operator:v})} placeholder="Ad soyad"/>{current.type!== 'scale'&&<button type="button" className="secondary small operator-toggle" onClick={()=>patch({operatorLabel:(current.operatorLabel||'Kal. Yapan')==='Kal. Yapan'?'Val. Yapan':'Kal. Yapan'})}>{(current.operatorLabel||'Kal. Yapan')==='Kal. Yapan'?'Kal. Yapan':'Val. Yapan'} · Değiştir</button>}</div><Input label="Ortak referans" value={current.reference} onChange={v=>patch({reference:v})} placeholder="Örn. KER 15/1"/><Input label="Müşteri / birim" value={current.customer} onChange={v=>patch({customer:v})} placeholder="Opsiyonel"/><Input label={current.type==='scale'?'Sıcaklık / nem':'Genel not'} value={current.notes} onChange={v=>patch({notes:v})} placeholder="Opsiyonel"/></div><div className="panel-divider"/><div className="device-head"><div><h2>Cihazlar <span className="mini-count">{current.devices.length}</span></h2><p>Her cihazın ölçümleri ayrı saklanır.</p></div><button className="secondary small" onClick={add}><Plus size={16}/> Cihaz ekle</button></div><div className="series-toolbar"><button type="button" className={`series-toggle ${seriesEnabled?'is-on':''}`} aria-expanded={seriesEnabled} onClick={toggleSeries}><Settings2 size={16}/> Seri cihaz ekleme: {seriesEnabled?'Açık':'Kapalı'}</button><span>Numaralı cihazları tek işlemde ekle.</span></div>{seriesEnabled&&<div className="series-panel"><div className="series-fields"><Input label="Cihaz adı ön eki" value={seriesPrefix} onChange={setSeriesPrefix} placeholder="Örn. ist-mt"/><Input label="Başlangıç no" value={seriesStart} onChange={setSeriesStart} placeholder="11"/><Input label="Bitiş no (dahil)" value={seriesEnd} onChange={setSeriesEnd} placeholder="25"/></div><p>Örnek: {seriesPrefix||'ist-mt'}{seriesStart||'11'}, {seriesPrefix||'ist-mt'}{String((Number(seriesStart)||11)+1)} … {seriesPrefix||'ist-mt'}{seriesEnd||'25'}. Mevcut cihazlar ve ölçümleri silinmez; aynı adlar tekrar eklenmez.</p><button type="button" className="primary small" onClick={generateSeries}><Plus size={16}/> Aralıktaki cihazları oluştur</button></div>}{current.type!=='scale'&&<div className="bulk-panel"><h3>Toplu ölçüm girişi</h3><p>Her satıra cihaz kodu ve ölçümleri sırayla yaz. Ondalık sayılarda virgül veya nokta kullanabilirsin. Örnek: <code>IST-MT256 -18.00 -17.00 90.00 89.55</code></p><textarea rows={5} value={bulkText} onChange={e=>setBulkText(e.target.value)} placeholder={'IST-MT256 -18.00 -17.00 90.00 89.55\nIST-MT257 4.70 5.40 13.50 14.10'} /><small>{'Bu föy için her cihazda '+(TYPES[current.type].rows*2)+' sayı gerekir: her ölçümün referansı ve gösterge değeri.'}</small><button type="button" className="primary small" onClick={importBulkMeasurements}><Plus size={16}/> Satırları cihazlara ekle</button></div>}<div className="device-tabs">{current.devices.map((d,i)=><button key={d.id} className={tab===i?'active':''} onClick={()=>setTab(i)}>{d.asset||`Cihaz ${i+1}`}</button>)}</div>
  <div className="device-title"><h3>Cihaz {tab+1} bilgileri</h3><button className="text-danger" onClick={remove}><Trash2 size={15}/> Cihazı sil</button></div>
