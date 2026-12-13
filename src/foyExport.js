@@ -36,35 +36,59 @@ function wrapLines(c,value,maxWidth,fontSize=12,maxLines=4){
   if(result.length>maxLines){const visible=result.slice(0,maxLines);let last=visible[maxLines-1];while(last.length>0&&c.measureText(last+'…').width>maxWidth)last=last.slice(0,-1);visible[maxLines-1]=last+'…';return visible;}
   return result;
 }
-function instrument(c,d,rec,x,y,w,h,laser){
-  const compact=!laser && h<260;
+function getOriginalSectionMetrics(recordType, rowsCount, defaultW){
+  const laser=recordType==='laser';
+  const compact=recordType==='two'||recordType==='three';
   const metaH=compact?23:36;
-  const baseNoteH=compact?34:(!laser?Math.max(20,h-144-60-((d.measurements||[]).length*44)):20);
-  const label=w*.40;
+  const baseNoteH=compact?34:20;
+  const headerH=compact?36:60;
+  const lazerBar=(laser&&rowsCount>2)?28:0;
+  const defaultBlockH=compact?233:415;
+  const count=Math.max(1,rowsCount);
+  const origRowH=(defaultBlockH - metaH*4 - baseNoteH - headerH - lazerBar)/count;
+  const bottomSectionH=headerH + lazerBar + origRowH*count;
+  const fixedLabelW=Math.round((defaultW||230.67)*0.40);
+  return {laser,compact,metaH,baseNoteH,headerH,lazerBar,defaultBlockH,origRowH,bottomSectionH,fixedLabelW};
+}
+
+function instrument(c,d,rec,x,y,w,h,laser,defaultW){
+  const rows=d.measurements||[];
+  const recordType=laser?'laser':(rec?.type==='three'?'three':'two');
+  const m=getOriginalSectionMetrics(recordType,rows.length,defaultW);
+  const metaH=m.metaH;
+  const label=Math.min(m.fixedLabelW,w*0.55);
+
+  // Üst 4 satır (Tarih, Varlık No, Referans, Kal. Yapan) her zaman orijinal yüksekliğinde ve etiket genişliğinde kalır
   const meta=[['Tarih',date(d.date||rec.date)],['Varlık No',d.asset],['Referans',d.reference||rec.reference],[rec.operatorLabel||'Kal. Yapan',d.operator||rec.operator]];
-  meta.forEach((r,i)=>{cell(c,r[0],x,y+i*metaH,label,metaH,{bold:true,size:compact?10:10});cell(c,r[1],x+label,y+i*metaH,w-label,metaH,{size:compact?11:12})});
+  meta.forEach((r,i)=>{
+    cell(c,r[0],x,y+i*metaH,label,metaH,{bold:true,size:10});
+    cell(c,r[1],x+label,y+i*metaH,w-label,metaH,{size:m.compact?11:12});
+  });
+
+  // Ortadaki açıklama alanı: kutu boyutundaki tüm büyüme/küçülme yalnızca buraya yansır
   const notesY=y+metaH*4;
-  const noteSize=compact?12:11;
-  const lineH=compact?13:14;
-  const noteLines=wrapLines(c,d.notes,w-14,noteSize,99).length;
-  const maxNoteH=Math.max(baseNoteH,h-metaH*4-36-(d.measurements||[]).length*14-8-(laser&&((d.measurements||[]).length>2)?28:0));
-  const noteH=compact?Math.max(baseNoteH,Math.min(maxNoteH,8+noteLines*lineH)):baseNoteH;
+  const noteH=Math.max(20,h - metaH*4 - m.bottomSectionH);
   rect(c,x,notesY,w,noteH);
+  const noteSize=m.compact?12:11;
+  const lineH=m.compact?13:14;
   const available=Math.max(1,Math.floor((noteH-8)/lineH));
   wrapLines(c,d.notes,w-14,noteSize,available).forEach((t,i)=>text(c,t,x+7,notesY+8+i*lineH+lineH/2,noteSize,false,w-14));
+
+  // En alt ölçüm tablosu (Ref Değer, Test Cihazı, Gösterge Değeri ve değer satırları) orijinal yüksekliğinde sabit kalır
   const headY=notesY+noteH;
-  const headerH=compact?36:60;
+  const headerH=m.headerH;
   const upperH=headerH/2;
-  cell(c,'Ref Değer',x,headY,w*.48,headerH,{center:true,bold:true,size:compact?10:11});
-  cell(c,'Test Cihazı',x+w*.48,headY,w*.52,upperH,{center:true,bold:true,size:compact?10:11});
-  cell(c,'Gösterge Değeri',x+w*.48,headY+upperH,w*.52,upperH,{center:true,bold:true,size:compact?9:10});
+  cell(c,'Ref Değer',x,headY,w*.48,headerH,{center:true,bold:true,size:m.compact?10:11});
+  cell(c,'Test Cihazı',x+w*.48,headY,w*.52,upperH,{center:true,bold:true,size:m.compact?10:11});
+  cell(c,'Gösterge Değeri',x+w*.48,headY+upperH,w*.52,upperH,{center:true,bold:true,size:m.compact?9:10});
+
   let yy=headY+headerH;
-  const rows=d.measurements||[];
-  const lazerBar=laser&&rows.length>2?28:0;
-  const rh=compact?Math.max(14,(y+h-yy-lazerBar)/Math.max(1,rows.length)):Math.min(44,Math.max(22,(y+h-yy-lazerBar)/Math.max(1,rows.length)));
-  rows.forEach((r,i)=>{if(laser&&i===2){cell(c,'LAZER',x,yy,w,28,{center:true,bold:true,size:12});yy+=28;}
-    cell(c,r.ref,x,yy,w*.48,rh,{center:true,size:compact?12:13});
-    cell(c,r.reading,x+w*.48,yy,w*.52,rh,{center:true,size:compact?12:13});yy+=rh;
+  const rh=m.origRowH;
+  rows.forEach((r,i)=>{
+    if(laser&&i===2){cell(c,'LAZER',x,yy,w,28,{center:true,bold:true,size:12});yy+=28;}
+    cell(c,r.ref,x,yy,w*.48,rh,{center:true,size:m.compact?12:13});
+    cell(c,r.reading,x+w*.48,yy,w*.52,rh,{center:true,size:m.compact?12:13});
+    yy+=rh;
   });
   if(yy<y+h-0.5)rect(c,x,yy,w,y+h-yy);
 }
@@ -174,14 +198,10 @@ function scalePage(c,d,rec){
 
 export function getMinBoxSize(recordType, device){
   const rowsCount=(device?.measurements||[]).length || (recordType==='laser'?4:recordType==='three'?3:2);
-  const laser=recordType==='laser';
-  if(laser){
-    const minW=145;
-    const minH=36*4 + 20 + 60 + (rowsCount>2?28:0) + rowsCount*22;
-    return {minW,minH};
-  }
-  const minW=130;
-  const minH=23*4 + 34 + 36 + rowsCount*15;
+  const m=getOriginalSectionMetrics(recordType,rowsCount);
+  const minW=recordType==='laser'?145:130;
+  const minNoteH=24;
+  const minH=m.metaH*4 + minNoteH + m.bottomSectionH;
   return {minW,minH};
 }
 
@@ -308,7 +328,7 @@ export function renderFoyPages(record){
    text(c,date(record.date)+(record.customer?' · '+record.customer:''),W-44,compact?46:88,compact?10:11,false,350,'right');
    line(c,42,compact?59:106,W-84);
    p.boxes.forEach(b=>{
-    instrument(c,b.device,record,b.x,b.y,b.w,b.h,record.type==='laser');
+    instrument(c,b.device,record,b.x,b.y,b.w,b.h,record.type==='laser',b.defaultW);
    });
   }
   if(!p.isScale){
