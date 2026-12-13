@@ -110,3 +110,19 @@
 .topbar-right{display:flex;align-items:center;gap:8px}
 .version-pill{display:inline-flex;align-items:center;justify-content:center;padding:6px 10px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.3px;color:#b8cbe0;background:#1b293c;border:1px solid #33465e}
 @media(max-width:700px){.topbar-right{gap:6px}.version-pill{padding:5px 8px;font-size:10px}}
+
+/* Sol üst tıklanabilir logo + Sağ üst i butonu + Bilgi sayfası */
+.brand-button{background:transparent;border:0;text-align:left;color:inherit;border-radius:12px;transition:opacity .15s,transform .15s}
+.brand-button:hover{opacity:.92}
+.brand-button:active{transform:scale(.99)}
+.info-btn{width:30px;height:30px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #33465e;background:#1b293c;color:#dbe8f7;padding:0;transition:background .15s,border-color .15s,color .15s}
+.info-btn:hover{background:#253a54;border-color:#5682b5;color:#fff}
+.info-btn.is-active{background:#2964b8;border-color:#5a9cf5;color:#fff}
+.info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.info-card{background:#172232;border:1px solid #344459;border-radius:14px;padding:20px 22px}
+.info-card-head{display:flex;align-items:center;gap:10px;color:#5a9cf5;margin-bottom:12px}
+.info-card-head h3{margin:0;font-size:15px;color:#f1f6fc}
+.info-card ul{margin:0;padding-left:18px;display:grid;gap:9px;font-size:13px;line-height:1.6;color:#bfd0e3}
+.info-card li b{color:#eef5ff}
+@media(max-width:700px){.brand-button{padding:0}.info-btn{width:27px;height:27px}.info-grid{grid-template-columns:minmax(0,1fr)}}
+@media print{.info-btn{display:none!important}}
