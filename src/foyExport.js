@@ -210,7 +210,7 @@ export function computeFoyLayout(record){
  const cfg=configs[record.type]||configs.two;
  const compact=record.type==='two'||record.type==='three';
  const cols=cfg.cols;
- const baseRows=record.type==='two'?2:record.type==='three'?4:record.type==='laser'?2:1;
+ const baseRows=record.type==='two'?4:record.type==='three'?4:record.type==='laser'?2:1;
  const left=43,top=compact?73:135,gap=compact?8:10;
  const cw=(W-86-gap*(cols-1))/cols;
  const baseBlockH=compact?233:415;
