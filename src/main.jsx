@@ -8,7 +8,7 @@ import {normalizeRecord, inferSeries, buildSeries, isEmptyDevice, scaleProfile, 
 import {FileSpreadsheet, Image as ImageIcon, Printer, Plus, Trash2, ArrowLeft, ArrowRight, Save, ClipboardList, Thermometer, Scale, Layers3, Layers2, FolderOpen, Download, ChevronRight, Copy, AlertCircle, CheckCircle2, Settings2, Pencil, FileText, Move, RotateCcw, Info, FileCheck} from 'lucide-react';
 import './style.css';
 
-const APP_VERSION='v0.12.4';
+const APP_VERSION='v0.12.5';
 const KEY='foymatik_records_v1';
 const TYPES={
   two:{label:'2’li Föy',name:'2’li ölçüm föyü',cols:3,rows:2,icon:Layers2,description:'Üç cihaz yan yana, standart ölçüm girişleri'},
@@ -310,6 +310,42 @@ function App(){const [records,setRecords]=useState(storageRead);const [active,se
  {screen==='certificates'&&<Certificates key={certRecordId||'all'} records={records} initialRecordId={certRecordId} onBack={()=>setScreen('records')} onFile={showFile}/>}
  {screen==='info'&&<section className="content info-page"><div className="section-heading"><div><span className="eyebrow">UYGULAMA REHBERİ · {APP_VERSION}</span><h1>Föymatik Hakkında</h1><p>Saha kalibrasyon ve doğrulama ölçümlerini hızlıca kayıt altına alıp A4 baskı formatında dışa aktarman için tasarlandı.</p></div><button className="primary" onClick={()=>setScreen('home')}><Plus size={17}/> Yeni föy</button></div>
  <div className="info-grid">
+  <div className="info-card">
+   <div className="info-card-head"><FileCheck size={19}/><h3>Sertifika (Beta) · Başlangıç ve MT / DT</h3></div>
+   <ul>
+    <li><b>Föyü hazırla:</b> 2’li, 3’lü veya Lazer Termometre föyünde cihaz kodlarını, referans ve gösterge değerlerini, tarihi ve ölçümü yapan kişiyi gir. Föy otomatik kaydedilir.</li>
+    <li><b>Sertifika ekranını aç:</b> Sol menüdeki <b>Sertifika (Beta)</b> bölümüne git ve kayıtlı föyü seç. Alternatif olarak açık föydeki <b>Sertifika oluştur</b> düğmesini kullan.</li>
+    <li><b>MT / DT otomatik seçim:</b> Lazer göstergesi (ölçüm sonucu) girilmemiş cihazlar MT, lazer sonucu bulunan cihazlar DT (Dual Temp) olur. Aynı föyde her iki türü birlikte seçebilirsin.</li>
+    <li><b>Firma ve cihaz seçimi:</b> Kerman veya Metroloji'yi seç, istediğin cihazları işaretle ya da <b>Tümünü seç</b> ile topluca hazırla. Şimdilik yalnızca MT ve DT doğrulama sertifikaları desteklenir; terazi föyleri ayrı çalışmaya devam eder.</li>
+   </ul>
+  </div>
+  <div className="info-card">
+   <div className="info-card-head"><Settings2 size={19}/><h3>Sertifika · Özel JSON Ayarları</h3></div>
+   <ul>
+    <li><b>İlk kurulum:</b> <b>Özel sertifika ayarları / imza ve kaşe</b> kısmından güncel <code>Foymatik-imza-kase-ozel-ayar.json</code> dosyasını seç. Dosyayı bir kez yüklemen yeterli; yeni sürümü geldiğinde tekrar içe aktar.</li>
+    <li><b>Hazır şablonlar:</b> JSON dosyası müşteri ve adres, bilinen cihaz kodlarına göre bulunduğu yer, imalatçı/model, ölçüm aralığı, çözünürlük, prosedür, doğrulama metodu ve referans cihaz bilgilerini içerir. Firma ve MT/DT türüne göre önerilen bilgiler otomatik gelir.</li>
+    <li><b>Özel bilgiler:</b> İmza ve kaşe profilleri ile şablon bilgileri yalnızca kullandığın tarayıcıda saklanır; sunucuya veya GitHub'a yüklenmez. Başka tarayıcıya geçersen dosyayı tekrar içe aktar.</li>
+    <li><b>Gizlilik:</b> Özel JSON dosyanı paylaşma. <b>Özel ayarları sil</b> düğmesi bu tarayıcıdaki özel bilgileri kaldırır; föy kayıtlarını silmez.</li>
+   </ul>
+  </div>
+  <div className="info-card">
+   <div className="info-card-head"><ClipboardList size={19}/><h3>Sertifika · Toplu Bilgiler ve Kontrol</h3></div>
+   <ul>
+    <li><b>Toplu düzenleme:</b> Firma ve cihaz türüne ait şablon bilgilerini <b>Toplu sertifika bilgileri</b> bölümünden kontrol edip değiştirebilirsin. Kayıtlı cihaz bilgileri, grup için açıkça değişiklik yapılmadığında önerilere önceliklidir.</li>
+    <li><b>Tek cihazda değişiklik:</b> Cihaz listesindeki <b>Cihaza özel bilgileri düzenle</b> bölümünden model, ölçüm aralığı, çözünürlük, yer ve referans cihaz gibi alanları ayrı ayarlayabilirsin. Seri numarası bütün sertifikalarda boş bırakılır; tanım numarası cihaz kodudur.</li>
+    <li><b>Çevre şartları:</b> Güncel JSON ile Excel şablonlarındaki sıcaklık başlangıç/bitiş <code>21,3 / 21,6 °C</code>, nem <code>%47,4 / %49,6</code> ve belirsizlikler gelir. Ortalamalar otomatik hesaplanır. Yeni ölçüm için bu değerleri kontrol et, gerekiyorsa değiştir.</li>
+    <li><b>Ölçüm sonuçları:</b> Sapma gösterge eksi referans olarak hesaplanır. MT ve DT için varsayılan tolerans <code>±2 °C</code> olup değiştirilebilir. Eksik veya geçersiz ölçümlerin uyarılarını kontrol et.</li>
+   </ul>
+  </div>
+  <div className="info-card">
+   <div className="info-card-head"><Download size={19}/><h3>Sertifika · İmza, Önizleme ve PDF</h3></div>
+   <ul>
+    <li><b>İmza ve kaşe:</b> İmza ve onay bölümünden yetkili imza profilini ve yayımlandığı tarihi seç. Ölçüm, çevre, referans ve cihaz bilgilerini kontrol edip kullanım yetkini onayla. Görsel imzalar elektronik imza değildir.</li>
+    <li><b>Taslak:</b> İmza profili seçilmemiş veya onaylanmamış belgeler onaysız taslak olarak oluşturulur. Eksik teknik bilgi varsa önce tamamla veya imzasız önizlemeyi kullan.</li>
+    <li><b>PDF önizleme:</b> <b>Sertifikaları önizle</b> ile seçili cihazların çıktısını kontrol et. Kerman şablonu 3, Metroloji şablonu 2 sayfalık standart düzendedir; uzun bilgiler ek sayfa gerektirebilir.</li>
+    <li><b>PDF / ZIP:</b> Tek cihaz için ayrı PDF, birden çok cihaz için birleşik PDF veya <b>Ayrı PDF’ler (ZIP)</b> alabilirsin. Ayrı belgeler yalnızca cihaz koduyla adlandırılır (ör. <code>IST-MT222.pdf</code>). ZIP içindeki aynı adlı dosyaların birbirinin üzerine yazılması engellenir.</li>
+   </ul>
+  </div>
   <div className="info-card">
    <div className="info-card-head"><ClipboardList size={19}/><h3>Föy Türleri ve Alanları</h3></div>
    <ul>
