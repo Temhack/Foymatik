@@ -1,4 +1,4 @@
-import React, {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import React, {useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {m as motion,LazyMotion,domAnimation,MotionConfig,useReducedMotion} from 'motion/react';
 import {makeExportFiles,renderFoyPages,computeFoyLayout} from './foyExport.js';
@@ -6,14 +6,11 @@ import ExcelJS from 'exceljs';
 import Certificates from './Certificates.jsx';
 import {normalizeRecord, inferSeries, buildSeries, isEmptyDevice, scaleProfile, updateScaleProfile, copyReferenceFields} from './deviceHelpers.js';
 
-import {FileSpreadsheet, Image as ImageIcon, Printer, Plus, Trash2, ArrowLeft, ArrowRight, Save, ClipboardList, Thermometer, Scale, Layers3, Layers2, FolderOpen, Download, ChevronRight, Copy, AlertCircle, CheckCircle2, Settings2, Pencil, FileText, Move, RotateCcw, Info, FileCheck, Sparkles, Palette, Contrast} from 'lucide-react';
+import {FileSpreadsheet, Image as ImageIcon, Printer, Plus, Trash2, ArrowLeft, ArrowRight, Save, ClipboardList, Thermometer, Scale, Layers3, Layers2, FolderOpen, Download, ChevronRight, Copy, AlertCircle, CheckCircle2, Settings2, Pencil, FileText, Move, RotateCcw, Info, FileCheck, Sparkles} from 'lucide-react';
 import './style.css';
 import './appearance.css';
 
-const APP_VERSION='v0.12.7';
-const THEME_KEY='foymatik_theme_v1';
-// Existing gold selections remain intact; legacy system selections migrate to monochrome.
-function readTheme(){try{return localStorage.getItem(THEME_KEY)==='gold'?'gold':'mono'}catch{return 'mono'}}
+const APP_VERSION='v0.12.8';
 const KEY='foymatik_records_v1';
 const TYPES={
   two:{label:'2’li Föy',name:'2’li ölçüm föyü',cols:3,rows:2,icon:Layers2,description:'Üç cihaz yan yana, standart ölçüm girişleri'},
@@ -175,9 +172,7 @@ function Sheet({record,previewRef,editBoxes=false,onUpdateBoxSizes}){
 }
 function Input({label,value,onChange,placeholder='',type='text'}){return <label className="field"><span>{label}</span><input type={type} value={value||''} onChange={e=>onChange(e.target.value)} placeholder={placeholder}/></label>}
 function App(){
- const [theme,setTheme]=useState(readTheme);
  const reducedMotion=useReducedMotion();
- useLayoutEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem(THEME_KEY,theme)}catch{}},[theme]);
  const enter=(delay=0)=>({initial:reducedMotion?false:{opacity:0,y:8},animate:{opacity:1,y:0},transition:{duration:0.28,delay,ease:[0.22,1,0.36,1]}});
  const [records,setRecords]=useState(storageRead);const [active,setActive]=useState(null);const [screen,setScreen]=useState('home');const [certRecordId,setCertRecordId]=useState('');const [tab,setTab]=useState(0);const [view,setView]=useState('edit');const [boxEditMode,setBoxEditMode]=useState(false);const [notice,setNotice]=useState('');const [busy,setBusy]=useState(false);const [readyFile,setReadyFile]=useState(null);const [selectedRow,setSelectedRow]=useState(0);const [seriesEnabled,setSeriesEnabled]=useState(false);const [seriesPrefix,setSeriesPrefix]=useState('IST-MT');const [seriesStart,setSeriesStart]=useState('11');const [seriesEnd,setSeriesEnd]=useState('20');const [bulkText,setBulkText]=useState('');const sheetRef=useRef(null);
  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(records))}catch{setNotice('Cihaz depolaması dolu; yedek almanız önerilir.')}},[records]);
@@ -313,7 +308,7 @@ function App(){
  const hasCustomBoxSizes=!!(current?.boxSizes && Object.keys(current.boxSizes).length>0);
  const device=current?.devices[Math.min(tab,(current?.devices.length||1)-1)];
  return <div className="app"><aside className="sidebar"><button type="button" className="brand brand-button" onClick={()=>{setBoxEditMode(false);setScreen('home')}} title="Yeni föy sayfasına git"><div className="brand-icon"><ClipboardList size={23}/></div><div><b>Föymatik</b><small>KALİBRASYON FÖY SİSTEMİ</small></div></button><nav><button className={screen==='home'?'selected':''} onClick={()=>setScreen('home')}><Layers3 size={19}/> Yeni föy</button><button className={screen==='records'?'selected':''} onClick={()=>setScreen('records')}><FolderOpen size={19}/> Kayıtlı föyler <span className="count">{records.length}</span></button><button className={screen==='certificates'?'selected':''} onClick={()=>openCertificates()} title="Sertifika (Beta)" aria-label="Sertifika (Beta)"><FileCheck size={19}/> Sertifika (Beta)</button></nav><div className="sidebar-bottom"><CheckCircle2 size={16}/> Veriler bu cihazda saklanır</div></aside>
- <main className="main"><div className="topbar"><span>Föymatik <ChevronRight size={14}/> <span className="breadcrumb-current">{screen==='home'?'Yeni föy':screen==='records'?'Kayıtlı föyler':screen==='info'?'Bilgi':screen==='certificates'?'Sertifika (Beta)':current?.title||'Föy'}</span></span><div className="topbar-right"><span className="save-pill"><CheckCircle2 size={15}/> Otomatik kayıt açık</span><button type="button" className="theme-toggle" aria-label={theme==='gold'?'Siyah-beyaz temaya geç':'Siyah-altın temaya geç'} title={theme==='gold'?'Tema: Siyah-altın · Siyah-beyaza geç':'Tema: Siyah-beyaz · Siyah-altına geç'} onClick={()=>setTheme(t=>t==='gold'?'mono':'gold')}>{theme==='gold'?<Palette size={18} aria-hidden="true"/>:<Contrast size={18} aria-hidden="true"/>}</button><span className="version-pill">{APP_VERSION}</span><button type="button" className={`info-btn ${screen==='info'?'is-active':''}`} onClick={()=>{setBoxEditMode(false);setScreen(screen==='info'?'home':'info')}} title="Uygulama hakkında bilgi" aria-label="Bilgi sayfası"><Info size={16}/></button></div></div>
+ <main className="main"><div className="topbar"><span>Föymatik <ChevronRight size={14}/> <span className="breadcrumb-current">{screen==='home'?'Yeni föy':screen==='records'?'Kayıtlı föyler':screen==='info'?'Bilgi':screen==='certificates'?'Sertifika (Beta)':current?.title||'Föy'}</span></span><div className="topbar-right"><span className="save-pill"><CheckCircle2 size={15}/> Otomatik kayıt açık</span><span className="version-pill">{APP_VERSION}</span><button type="button" className={`info-btn ${screen==='info'?'is-active':''}`} onClick={()=>{setBoxEditMode(false);setScreen(screen==='info'?'home':'info')}} title="Uygulama hakkında bilgi" aria-label="Bilgi sayfası"><Info size={16}/></button></div></div>
  {screen==='home'&&<section className="content"><motion.div className="intro" {...enter()}><span className="eyebrow">KALİBRASYON İŞ AKIŞI</span><h1>Hangi föyü hazırlıyoruz?</h1><p>Ölçüm türünü seç, cihaz değerlerini gir, föyünü hazır olarak indir.</p></motion.div><div className="template-grid">{Object.entries(TYPES).map(([key,t],i)=>{const Icon=t.icon;return <motion.button key={key} className="template-card" initial={reducedMotion?false:{opacity:0,y:10}} animate={{opacity:1,y:0,transition:{duration:0.32,delay:0.04+i*0.055,ease:[0.22,1,0.36,1]}}} whileHover={reducedMotion?undefined:{y:-4,transition:{duration:0.18}}} whileTap={reducedMotion?undefined:{scale:0.985,transition:{duration:0.1}}} onClick={()=>create(key)}><div className={'tile-icon '+key}><Icon size={28}/></div><strong>{t.label}</strong><span>{t.description}</span><div className="tile-end">Föy oluştur <ArrowRight size={18}/></div></motion.button>})}</div><motion.div className="home-bottom" {...enter(0.16)}><div><h3>Yarım kalan ölçümün mü var?</h3><p>Kaydetmeyi beklemene gerek yok. Her giriş otomatik saklanır.</p></div><button className="secondary" onClick={()=>setScreen('records')}>Kayıtlara git <ChevronRight size={16}/></button></motion.div></section>}
  {screen==='records'&&<section className="content"><motion.div className="section-heading" {...enter()}><div><span className="eyebrow">ÖLÇÜM ARŞİVİ</span><h1>Kayıtlı föyler</h1><p>Buradaki taslaklar yalnızca kullandığın tarayıcıda saklanır.</p></div><button className="primary" onClick={()=>setScreen('home')}><Plus size={17}/> Yeni föy</button></motion.div>{!records.length?<div className="empty">Henüz kayıt yok. İlk föyünü oluşturarak başla.</div>:<div className="record-list">{records.map(r=><div className="record" key={r.id}><div className="record-icon"><FileText size={23}/></div><div className="record-main"><b>{r.title}</b><small>{r.devices.length} cihaz · {dateText(r.date)} · Son değişiklik: {new Date(r.modified).toLocaleString('tr-TR')}</small></div><button className="secondary" onClick={()=>open(r)}>Devam et <ChevronRight size={16}/></button><button title="Sil" className="icon-button danger" onClick={()=>{if(confirm('Föy kalıcı olarak silinsin mi?'))setRecords(v=>v.filter(x=>x.id!==r.id))}}><Trash2 size={19}/></button></div>)}</div>}</section>}
  
@@ -377,9 +372,8 @@ function App(){
    </ul>
   </div>
   <div className="info-card">
-   <div className="info-card-head"><Sparkles size={19}/><h3>Görünüm ve Hareket</h3></div>
+   <div className="info-card-head"><Sparkles size={19}/><h3>Animasyonlar</h3></div>
    <ul>
-    <li><b>Temalar:</b> Sağ üstteki tema simgesine tıklayarak siyah-altın ve siyah-beyaz arasında geçiş yapabilirsin. Altın temada palet, siyah-beyaz temada kontrast simgesi görünür. Seçimin bu tarayıcıda saklanır.</li>
     <li><b>Animasyonlar:</b> Kartlar ve bölüm başlıkları hafif geçişlerle açılır. Cihazın hareketi azaltma ayarı açıksa geçişler azaltılır. Föy ve PDF çıktılarının renkleri değişmez.</li>
    </ul>
   </div>
