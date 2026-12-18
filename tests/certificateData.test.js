@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {certificateFor,categoryFor,supportsCertificate,deviation,validDevices,certificateFilename,toleranceText,environmentFor,dateNextYear,locationFor} from '../src/certificateData.js';
+import {certificateFor,categoryFor,supportsCertificate,deviation,validDevices,certificateFilename,certificateZipFilenames,toleranceText,environmentFor,dateNextYear,locationFor} from '../src/certificateData.js';
 import {validateCertificateDefaults} from '../src/certificateArtwork.js';
 const record={type:'two',title:'Deneme',date:'2026-12-18',operator:'Genel',devices:[]};
 const d={id:'a',asset:'IST-MT001',serial:'MUST NOT PRINT',measurements:[{ref:'-18,00',reading:'-17,9'},{ref:'90.00',reading:'90.20'}]};
@@ -50,6 +50,13 @@ test('numeric deviation and date; do not add a next date unless selected',()=>{
  assert.equal(certificateFor(record,d,{...options,nextYear:true}).nextDate,'18.12.2027');
  assert.equal(certificateFor(record,d,options).nextDate,'');
  assert.equal(locationFor('UNKNOWN',defs.locations),'');
- assert.match(certificateFilename(certificateFor(record,d,options),0),/^001-IST-MT001-Kerman-taslak.pdf$/);
+ assert.equal(certificateFilename(certificateFor(record,d,options)),'IST-MT001.pdf');
  assert.deepEqual(validDevices({devices:[d,{asset:''}]}),[d]);
+});
+
+test('PDF names contain only the device code; prevent ZIP overwrite',()=>{
+ assert.equal(certificateFilename({asset:'IST-MT222',firm:'Kerman',artwork:{}}),'IST-MT222.pdf');
+ assert.equal(certificateFilename({asset:'SAW-MT12',firm:'Metroloji'}),'SAW-MT12.pdf');
+ assert.deepEqual(certificateZipFilenames([{asset:'IST-MT222'},{asset:'SAW-MT12'}]),['IST-MT222.pdf','SAW-MT12.pdf']);
+ assert.throws(()=>certificateZipFilenames([{asset:'IST-MT222'},{asset:'ist-mt222'}]),/Aynı PDF adı/);
 });

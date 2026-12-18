@@ -8,7 +8,7 @@ import {normalizeRecord, inferSeries, buildSeries, isEmptyDevice, scaleProfile, 
 import {FileSpreadsheet, Image as ImageIcon, Printer, Plus, Trash2, ArrowLeft, ArrowRight, Save, ClipboardList, Thermometer, Scale, Layers3, Layers2, FolderOpen, Download, ChevronRight, Copy, AlertCircle, CheckCircle2, Settings2, Pencil, FileText, Move, RotateCcw, Info, FileCheck} from 'lucide-react';
 import './style.css';
 
-const APP_VERSION='v0.12.3';
+const APP_VERSION='v0.12.4';
 const KEY='foymatik_records_v1';
 const TYPES={
   two:{label:'2’li Föy',name:'2’li ölçüm föyü',cols:3,rows:2,icon:Layers2,description:'Üç cihaz yan yana, standart ölçüm girişleri'},

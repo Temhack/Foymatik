@@ -101,7 +101,17 @@ export function certificateFor(record,device,options){
    notes:[...(has(record.notes)?[['Genel not',str(record.notes)]]:[]),...(has(device.notes)?[['Cihaz açıklaması',str(device.notes)]]:[])],
   };
 }
-export const certificateFilename=(cert,index)=>{
+// Tekli PDF ve ZIP içindeki belgeler yalnızca varlık numarasıyla adlandırılır.
+export const certificateFilename=cert=>{
  const name=cert.asset.replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^\.+/,'').slice(0,80)||'cihaz';
- return (index==null?'':String(index+1).padStart(3,'0')+'-')+name+'-'+cert.firm+(cert.artwork?'':'-taslak')+'.pdf';
+ return name+'.pdf';
 };
+export function certificateZipFilenames(certs){
+ const names=certs.map(certificateFilename),seen=new Set();
+ for(const name of names){
+  const key=name.toLowerCase();
+  if(seen.has(key))throw Error('Aynı PDF adı birden fazla cihazda oluşuyor: '+name+'. Her cihaz kodu benzersiz olmalıdır.');
+  seen.add(key);
+ }
+ return names;
+}

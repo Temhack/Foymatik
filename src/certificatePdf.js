@@ -1,5 +1,5 @@
 import {jsPDF} from 'jspdf';
-import {certificateFilename} from './certificateData.js';
+import {certificateFilename,certificateZipFilenames} from './certificateData.js';
 import {CERTIFICATE_LOGOS} from './certificateLogos.js';
 
 const W=794,H=1123,M=48,BOTTOM=H-65;
@@ -250,11 +250,12 @@ const newPdf=()=>new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compres
 export async function exportCertificates(certs,mode){
   if(!certs.length)throw new Error('Önce cihaz seç.');
   if(mode==='zip'){
+    const names=certificateZipFilenames(certs);
     const {default:JSZip}=await import('jszip');
     const zip=new JSZip();
     for(let i=0;i<certs.length;i++){
       const pdf=newPdf();await append(pdf,certs[i],true);
-      zip.file(certificateFilename(certs[i],i),pdf.output('arraybuffer'));
+      zip.file(names[i],pdf.output('arraybuffer'));
       // Tarayıcıya arayüzü güncellemesi için fırsat ver.
       if(i%5===4)await new Promise(resolve=>setTimeout(resolve,0));
     }
