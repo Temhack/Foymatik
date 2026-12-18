@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {ArrowLeft, CheckSquare, Download, Eye, FileCheck, FileText, FolderOpen, Package, AlertCircle} from 'lucide-react';
-import {FIRMS,PROCEDURES,CATEGORIES,certificateFor,validDevices,dateText} from './certificateData.js';
+import {FIRMS,CATEGORIES,SCALE_ROWS,isWeight,toleranceText,certificateFor,validDevices,dateText} from './certificateData.js';
 import {exportCertificates,renderCertificatePages} from './certificatePdf.js';
 import './certificates.css';
 
@@ -10,7 +10,12 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
   const devices=useMemo(()=>validDevices(record),[record]);
   const [selected,setSelected]=useState(()=>validDevices(records.find(r=>r.id===initialRecordId)).map(d=>d.id));
   const [firm,setFirm]=useState('');
-  const [procedure,setProcedure]=useState('');
+  const [tolerance,setTolerance]=useState('');
+  const [tolerances,setTolerances]=useState(['','','','']);
+  const [scaleMode,setScaleMode]=useState('auto');
+  const [scaleRows,setScaleRows]=useState([0,4]);
+  const [method,setMethod]=useState('');
+  const [conditions,setConditions]=useState('');
   const [category,setCategory]=useState('');
   const [previewId,setPreviewId]=useState('');
   const [busy,setBusy]=useState(false);
@@ -20,13 +25,16 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
   function selectRecord(id){
     setRecordId(id);
     setSelected(validDevices(records.find(r=>r.id===id)).map(d=>d.id));
-    setCategory('');setPreviewId('');setShowPreview(false);setError('');
+    setCategory('');setTolerance('');setTolerances(['','','','']);setScaleMode('auto');setScaleRows([0,4]);setMethod('');setConditions('');setPreviewId('');setShowPreview(false);setError('');
   }
-  const configured=!!(record&&FIRMS.includes(firm)&&PROCEDURES.includes(procedure)&&(CATEGORIES[record.type]||[]).includes(category));
+  const configured=!!(record&&FIRMS.includes(firm)&&(CATEGORIES[record.type]||[]).includes(category));
   const chosen=devices.filter(d=>selected.includes(d.id));
-  const certs=useMemo(()=>configured?devices.filter(d=>selected.includes(d.id)).map(d=>({id:d.id,cert:certificateFor(record,d,{firm,procedure,category})})):[],[configured,devices,selected,record,firm,procedure,category]);
+  const weight=isWeight(category);
+  const certs=useMemo(()=>configured?devices.filter(d=>selected.includes(d.id)).map(d=>({id:d.id,cert:certificateFor(record,d,{firm,category,tolerance,tolerances,scaleRows:scaleMode==='manual'?scaleRows:undefined,method,conditions})})):[],[configured,devices,selected,record,firm,category,tolerance,tolerances,scaleMode,scaleRows,method,conditions]);
   const current=certs.find(c=>c.id===previewId)||certs[0];
-  const available=certs.length>0&&!busy;
+  const needRows=certs.some(c=>c.cert.needsRows);
+  const badTolerance=[tolerance,...tolerances.slice(0,weight?2:0)].some(t=>toleranceText(t)===null);
+  const available=certs.length>0&&!busy&&!needRows&&!badTolerance;
   const warningCount=certs.filter(c=>c.cert.missing||c.cert.invalid).length;
   const [images,setImages]=useState([]);
   useEffect(()=>{
@@ -44,7 +52,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
   }
   return <section className="content certificates-page">
     <button type="button" className="back" onClick={onBack}><ArrowLeft size={17}/> Föylere dön</button>
-    <div className="cert-heading"><div><h1><FileCheck size={27}/> Sertifikalar</h1><p>Bir föy seç, cihazları işaretle ve tek işlemde PDF sertifika taslaklarını oluştur.</p></div></div>
+    <div className="cert-heading"><div><h1><FileCheck size={27}/> Sertifikalar</h1><p>Bir föy seç, cihazları işaretle ve tek işlemde doğrulama (validasyon) sertifikalarını hazırla.</p></div></div>
     <div className="cert-layout">
       <div className="cert-main">
         <div className="cert-card">
@@ -61,10 +69,25 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
           <p className="cert-muted">Bu seçimler işaretlediğin tüm cihazlara uygulanır.</p>
           <div className="cert-fields">
             <label className="field"><span>Firma</span><select aria-label="Firma" value={firm} disabled={busy} onChange={e=>{setFirm(e.target.value);setError('')}}><option value="">Firma seç…</option>{FIRMS.map(f=><option key={f}>{f}</option>)}</select></label>
-            <label className="field"><span>Cihaz / şablon türü</span><select aria-label="Cihaz / şablon türü" value={category} disabled={!record||busy} onChange={e=>{setCategory(e.target.value);setError('')}}><option value="">Tür seç…</option>{(CATEGORIES[record?.type]||[]).map(t=><option key={t}>{t}</option>)}</select></label>
-            <label className="field"><span>İşlem türü</span><select aria-label="İşlem türü" value={procedure} disabled={busy} onChange={e=>{setProcedure(e.target.value);setError('')}}><option value="">İşlem seç…</option>{PROCEDURES.map(p=><option key={p}>{p}</option>)}</select></label>
+            <label className="field"><span>Cihaz / şablon türü</span><select aria-label="Cihaz / şablon türü" value={category} disabled={!record||busy} onChange={e=>{setCategory(e.target.value);setTolerance('');setTolerances(['','','','']);setError('')}}><option value="">Tür seç…</option>{(CATEGORIES[record?.type]||[]).map(t=><option key={t}>{t}</option>)}</select></label>
+            <label className="field"><span>İşlem türü</span><input readOnly value="Doğrulama / Validasyon"/></label>
           </div>
-          <div className="cert-note"><AlertCircle size={17}/><span>İlk sürüm genel taslak şablonu kullanır. Firma logoları, ölçüm belirsizliği ve uygunluk/onay bilgileri otomatik üretilmez.</span></div>
+          {configured&&<><div className="cert-subfields">
+            <label className="field"><span>Ortak tolerans ({weight?'g':'°C'}) — isteğe bağlı</span><input inputMode="decimal" placeholder="Örn. 2" value={tolerance} disabled={busy} onChange={e=>setTolerance(e.target.value)}/></label>
+            {weight&&[0,1].map(i=><label key={i} className="field"><span>{i+1}. ölçüme özel tolerans (g)</span><input inputMode="decimal" placeholder="Ortak toleransı kullan" value={tolerances[i]} disabled={busy} onChange={e=>setTolerances(old=>old.map((v,j)=>i===j?e.target.value:v))}/></label>)}
+          </div>
+          {badTolerance&&<p className="cert-error" role="alert">Toleransı negatif olmayan bir sayı olarak gir.</p>}
+          {weight&&<p className="cert-muted">{record.type==='scale'?'Yalnızca gösterge hatası bölümünden iki ölçüm alınır. Tekrar, köşe ve ayar sonrası değerler sertifikaya eklenmez.':'2’li föydeki referans ve gösterge değerleri gram olarak kullanılır.'}</p>}
+          {record.type==='scale'&&<div className="cert-subfields">
+            <label className="field"><span>Alınacak iki ölçüm</span><select aria-label="Alınacak iki ölçüm" value={scaleMode} onChange={e=>setScaleMode(e.target.value)} disabled={busy}><option value="auto">Girilen iki göstergeyi bul</option><option value="manual">Tüm cihazlar için satır seç</option></select></label>
+            {scaleMode==='manual'&&[0,1].map(i=><label className="field" key={i}><span>{i+1}. ölçüm satırı</span><select aria-label={`${i+1}. ölçüm satırı`} value={scaleRows[i]} disabled={busy} onChange={e=>setScaleRows(prev=>prev.map((v,j)=>j===i?Number(e.target.value):v))}>{SCALE_ROWS.map((label,j)=><option key={label} value={j}>{label}</option>)}</select></label>)}
+          </div>}
+          {category==='DT'&&<p className="cert-muted">Lazer termometre föyündeki ilk iki değer prob, sonraki iki değer infrared ölçümüdür.</p>}
+          <details className="cert-details"><summary>Ek sertifika bilgileri (isteğe bağlı)</summary>
+            <div className="cert-subfields"><label className="field"><span>Prosedür / doğrulama metodu</span><textarea rows={3} value={method} disabled={busy} onChange={e=>setMethod(e.target.value)} placeholder="Kullanılan talimat / yöntem"/></label>
+            <label className="field"><span>Çevre şartları</span><textarea rows={3} value={conditions} disabled={busy} onChange={e=>setConditions(e.target.value)} placeholder="Sıcaklık, nem vb."/></label></div>
+          </details></>}
+          <div className="cert-note"><AlertCircle size={17}/><span>Yalnızca doğrulama taslağı hazırlanır. Tolerans, eksik teknik bilgiler, imza ve onay otomatik varsayılmaz.</span></div>
         </div>
         <div className="cert-card">
           <div className="cert-row"><h2><CheckSquare size={20}/> Cihazlar</h2><span className="cert-count">{chosen.length} / {devices.length} seçili</span></div>
@@ -76,7 +99,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
               return <label key={d.id} className={'cert-device'+(selectedNow?' selected':'')}>
                 <input type="checkbox" disabled={busy} checked={selectedNow} onChange={e=>setSelected(prev=>e.target.checked?[...prev,d.id]:prev.filter(id=>id!==d.id))}/>
                 <span><strong>{d.asset}</strong><small>{d.date?dateText(d.date):dateText(record.date)}{d.operator||record.operator?' · '+(d.operator||record.operator):''}</small></span>
-                {cert&&<small className={cert.missing||cert.invalid?'cert-warn':'cert-ok'}>{cert.missing||cert.invalid?'Kontrol gerekli':'Ölçümler tam'}</small>}
+                {cert&&<small className={cert.needsRows||cert.missing||cert.invalid?'cert-warn':'cert-ok'}>{cert.needsRows?'İki satır seç':cert.missing||cert.invalid?'Kontrol gerekli':'Ölçümler tam'}</small>}
               </label>;
             })}
           </div>}
@@ -85,7 +108,8 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
       <aside className="cert-card cert-summary">
         <h2>Çıktı</h2>
         <div className="cert-total"><strong>{chosen.length}</strong><span>seçili cihaz</span></div>
-        <p className="cert-muted">{configured?`${firm} · ${category} · ${procedure}`:'Firma, cihaz türü ve işlemi seç.'}</p>
+        <p className="cert-muted">{configured?`${firm} · ${category} · Doğrulama`:'Firma ve cihaz türünü seç.'}</p>
+        {needRows&&<div className="cert-note"><AlertCircle size={17}/><span>En az bir terazide ikiden fazla gösterge girilmiş veya aynı satır iki kez seçilmiş. Farklı iki ölçüm satırı seç.</span></div>}
         {warningCount>0&&<div className="cert-note"><AlertCircle size={17}/><span>{warningCount} cihazda eksik veya sayı olarak okunamayan değer var. Boş alanlar taslakta boş olarak gösterilir.</span></div>}
         <button type="button" className="secondary" disabled={!available} onClick={()=>setShowPreview(v=>!v)}><Eye size={17}/>{showPreview?'Önizlemeyi kapat':'Sertifikaları önizle'}</button>
         <button type="button" className="primary" disabled={!available} onClick={()=>generate('pdf')}><Download size={17}/>{busy?'Hazırlanıyor…':chosen.length===1?'PDF oluştur':'Birleşik PDF oluştur'}</button>
