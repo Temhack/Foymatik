@@ -1,0 +1,221 @@
+import {jsPDF} from 'jspdf';
+import {certificateFilename} from './certificateData.js';
+
+const W=794,H=1123,M=48,BOTTOM=H-65;
+const FONT='Arial, sans-serif';
+const ink='#172333',muted='#46586d',border='#ced8e1';
+function wrap(ctx,value,width,size=14,bold=false) {
+  ctx.font=`${bold?'bold ':''}${size}px ${FONT}`;
+  const lines=[];
+  for(const paragraph of String(value??'').replace(/\r\n?/g,'\n').split('\n')){
+    if (!paragraph) {lines.push('');continue;}
+    let line='';
+    for(const word of paragraph.split(/\s+/)){
+      const candidate=line?line+' '+word:word;
+      if(ctx.measureText(candidate).width<=width){line=candidate;continue;}
+      if(line){lines.push(line);line='';}
+      for(const ch of word){
+        if(line && ctx.measureText(line+ch).width>width){lines.push(line);line='';}
+        line+=ch;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+function draw(ctx,value,x,y,size=14,color=ink,bold=false){
+  ctx.font=`${bold?'bold ':''}${size}px ${FONT}`;
+  ctx.textBaseline='top';ctx.fillStyle=color;ctx.fillText(String(value??''),x,y);
+}
+function box(ctx,x,y,w,h,fill,stroke=border){
+  if(fill){ctx.fillStyle=fill;ctx.fillRect(x,y,w,h);}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);}
+}
+// Firma örneklerindeki sayfa düzeni: Kerman kapak/bilgiler/sonuç; Metroloji bilgiler/sonuç.
+// Gerçek logo, kaşe ve yetkili imza kopyalanmaz. Eksik bilgiler boş kalır.
+export function renderCertificatePages(cert) {
+  const pages=[];
+  const kerman=cert.firm==='Kerman';
+  const x=M, cw=W-2*M, right=W-M;
+  const rule='#333333', black='#171717';
+  const f=label=>{const v=cert.fields.find(a=>a[0]===label)?.[1];return v==='—'?'':v||'';};
+  let ctx,y,kind;
+  function center(value,cx,top,size=14,bold=false){
+    ctx.font=`${bold?'bold ':''}${size}px ${FONT}`;
+    draw(ctx,value,cx-ctx.measureText(String(value)).width/2,top,size,black,bold);
+  }
+  function newPage(part){
+    const canvas=document.createElement('canvas');canvas.width=W*2;canvas.height=H*2;
+    ctx=canvas.getContext('2d');ctx.scale(2,2);
+    box(ctx,0,0,W,H,'#fff',null);box(ctx,x,42,cw,H-104,null,rule);
+    pages.push({canvas,ctx});kind=part;
+    const title=kerman?'KERMAN':'METROLOJİ';
+    draw(ctx,title,x+16,60,22,black,true);
+    if(kerman)draw(ctx,'LABORATUVAR CİHAZLARI',x+17,90,10,black,true);
+    const first=pages.length===1;
+    if(first){
+      center('Doğrulama Sertifikası',W/2,130,24,true);
+      center('Verification Certificate',W/2,162,14);
+    }else{
+      center('Doğrulama Sertifikası',W/2,70,18,true);
+      center('Verification Certificate',W/2,94,12);
+    }
+    const bw=148,bx=right-bw-14,by=first?118:59;
+    const assetLines=wrap(ctx,cert.asset,bw-12,12,true);
+    const safeLines=assetLines.slice(0,3);
+    const bh=Math.max(53,10+safeLines.length*15+17);
+    box(ctx,bx,by,bw,bh,'#fff',rule);
+    safeLines.forEach((line,i)=>center(line,bx+bw/2,by+6+i*15,12,true));
+    const date=f('Ölçüm tarihi');
+    center(/^\d{2}\.\d{2}\.\d{4}$/.test(date)?date.slice(3,5)+'-'+date.slice(-2):date,bx+bw/2,by+bh-17,11);
+    draw(ctx,'ONAYSIZ TASLAK',x+16,first?188:126,10,black,true);
+    y=first?209:150;
+    box(ctx,x,y-7,cw,1,rule,null);
+  }
+  const limit=H-92;
+  function ensure(h){if(y+h>limit)newPage(kind);}
+  function splitLabels(label){const a=String(label).split('|');return a;}
+  function title(tr,en){
+    ensure(42);
+    box(ctx,x,y,cw,37,'#fff',rule);
+    draw(ctx,tr,x+12,y+5,14,black,true);
+    if(en)draw(ctx,en,x+12,y+21,11,black);
+    y+=37;
+  }
+  function field(label,value,{compact=false}={}){
+    const [tr,en]=splitLabels(label);
+    const labelW=compact?200:217;
+    const valueSize=compact?13:14;
+    let lines=wrap(ctx,value||'—',cw-labelW-26,valueSize),first=true;
+    const lineH=valueSize+4;
+    while(lines.length){
+      ensure(46);
+      const cap=Math.max(1,Math.floor((limit-y-12)/lineH));
+      const take=lines.splice(0,cap);
+      const labelLines=wrap(ctx,tr,labelW-24,13,true);
+      const rh=Math.max(kerman&&kind==='identity'?65:30,en?12+labelLines.length*15+14:30,12+take.length*lineH);
+      if(y+rh>limit){lines=[...take,...lines];newPage(kind);continue;}
+      if(first){
+        labelLines.forEach((l,i)=>draw(ctx,l,x+12,y+7+i*15,13,black,true));
+        if(en)draw(ctx,en,x+12,y+7+labelLines.length*15,10,black);
+        draw(ctx,':',x+labelW-10,y+7,13,black);
+      }
+      take.forEach((l,i)=>draw(ctx,l,x+labelW+5,y+7+i*lineH,valueSize,black));
+      y+=rh;first=false;
+    }
+  }
+  function gap(n=10){y+=n;}
+  function approval(){
+    ensure(125);
+    y=Math.max(y+8,limit-140);
+    box(ctx,x,y,cw,1,rule,null);y+=10;
+    const labels=[['Mühür / Kaşe','Seal'],['Yayımlandığı tarih','Date of issue'],['Doğrulamayı yapan','Verification by'],['Onaylayan','Approval']];
+    labels.forEach(([tr,en],i)=>{
+      const mid=x+(i+.5)*cw/4;
+      center(tr,mid,y,12,true);center(en,mid,y+15,10);
+      if(i===2){const lines=wrap(ctx,f('Ölçümü yapan'),cw/4-12,11);lines.slice(0,3).forEach((l,j)=>center(l,mid,y+35+j*14,11));}
+    });
+    y+=88;
+  }
+  function identity(){
+    field('Cihazın sahibi / adresi|Customer / Address',f('Müşteri / birim'));
+    field('Makine / Cihaz|Instrument / Device',f('Cihaz'));
+    field('İmalatçı / model|Manufacturer / Model',f('Marka / model'));
+    field('Seri numarası|Serial number',f('Seri no'));
+    field('Tanım numarası|Identification number',cert.asset);
+    field('Doğrulama tarihi|Date of verification',f('Ölçüm tarihi'));
+  }
+  function details(){
+    field('Bulunduğu yer|Place',f('Kullanım yeri'),{compact:true});
+    field('Ölçüm aralığı|Measurement range',f('Çalışma aralığı'),{compact:true});
+    field('Çözünürlük|Resolution',f('Çözünürlük'),{compact:true});
+    field('Prosedür / Doğrulama metodu|Verification method',cert.method,{compact:true});
+    field('Çevre şartları|Environmental conditions',cert.conditions,{compact:true});
+    field('Doğrulamada kullanılan cihaz|Reference equipment',f('Referans'),{compact:true});
+    if(cert.notes.length){
+      gap(4);title('Açıklamalar','Remarks');
+      for(const [label,value] of cert.notes)field(label,value,{compact:true});
+    }
+  }
+  newPage('identity');identity();
+  if(kerman){
+    approval();
+    newPage('details');title('Cihaza ve doğrulamaya ait bilgiler','Device and verification information');details();
+  }else{
+    details();approval();
+  }
+  newPage('results');
+  title('Ölçüm Sonuçları / Measurement Results',cert.unit);
+  const section=cert.sections[0];
+  gap(25);center(section.title,W/2,y,15,true);y+=30;
+  const zone=kerman||cert.category==='DT';
+  const widths=zone?[180,118,138,110,106]:[154,178,148,172];
+  const tw=widths.reduce((a,b)=>a+b,0), tx=(W-tw)/2;
+  const headings=zone?[
+    'Ölçüm bölgesi\nMeasurement zone',
+    'Referans değer\nReference value\n'+cert.unit,
+    'Test cihazı değeri\nTest device value\n'+cert.unit,
+    'Sapma\nDeviation\n'+cert.unit,
+    'Tolerans\nTolerance\n'+cert.unit,
+  ]:[
+    'Referans değer\nReference value\n'+cert.unit,
+    'Test cihazı gösterge değeri\nTest device indicator value\n'+cert.unit,
+    'Sapma\nDeviation\n'+cert.unit,
+    'Tolerans\nTolerance\n'+cert.unit,
+  ];
+  function resultRow(values,header=false){
+    const sz=header?12:14, lh=header?16:20;
+    const lines=values.map((v,i)=>wrap(ctx,v,widths[i]-14,sz,header));
+    const rh=Math.max(header?78:45,20+Math.max(...lines.map(a=>a.length))*lh);
+    ensure(rh);
+    let xx=tx;
+    lines.forEach((arr,i)=>{
+      box(ctx,xx,y,widths[i],rh,'#fff',rule);
+      arr.forEach((l,j)=>center(l,xx+widths[i]/2,y+(rh-arr.length*lh)/2+j*lh,sz,header));
+      xx+=widths[i];
+    });y+=rh;
+  }
+  resultRow(headings,true);
+  for(const row of section.rows)resultRow(zone?row:row.slice(1));
+  gap(20);
+  field('Sapma hesabı|Deviation','Gösterge − referans');
+  if(cert.missing||cert.invalid)field('Kontrol gerekli|Review required',`${cert.missing} eksik ölçüm çifti; ${cert.invalid} geçersiz değer.`);
+  field('Uygunluk / onay|Conformity / approval','Uygunluk kararı ve yetkili onayı verilmemiştir.');
+  for(let i=0;i<pages.length;i++){
+    const p=pages[i];
+    ctx=p.ctx;
+    draw(ctx,'Onaysız taslak · Yetkili kontrol ve imza gerektirir.',x,H-55,11,black);
+    draw(ctx,`Sayfa / Page ${i+1} / ${pages.length}`,right-120,H-55,11,black,true);
+  }
+  return pages.map(p=>p.canvas);
+}
+function append(pdf,cert,first){
+  const pages=renderCertificatePages(cert);
+  for(const canvas of pages){
+    if(!first)pdf.addPage();
+    pdf.addImage(canvas.toDataURL('image/jpeg',.92),'JPEG',0,0,210,297,undefined,'FAST');
+    first=false;
+  }
+}
+const newPdf=()=>new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+export async function exportCertificates(certs,mode){
+  if(!certs.length)throw new Error('Önce cihaz seç.');
+  if(mode==='zip'){
+    const {default:JSZip}=await import('jszip');
+    const zip=new JSZip();
+    for(let i=0;i<certs.length;i++){
+      const pdf=newPdf();append(pdf,certs[i],true);
+      zip.file(certificateFilename(certs[i],i),pdf.output('arraybuffer'));
+      // Tarayıcıya arayüzü güncellemesi için fırsat ver.
+      if(i%5===4)await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    return {blob:await zip.generateAsync({type:'blob',compression:'STORE'}),name:'Foymatik-sertifika-taslaklari.zip',mime:'application/zip'};
+  }
+  const pdf=newPdf();
+  for(let i=0;i<certs.length;i++){
+    append(pdf,certs[i],i===0);
+    if(i%5===4)await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  return {blob:pdf.output('blob'),name:certs.length===1?certificateFilename(certs[0]):'Foymatik-toplu-sertifika-taslaklari.pdf',mime:'application/pdf'};
+}
+
