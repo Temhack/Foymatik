@@ -1,74 +1,55 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {certificateFor,deviation,validDevices,certificateFilename,toleranceText} from '../src/certificateData.js';
-const temp={type:'two',title:'Deneme',customer:'Örnek',date:'2026-12-18',operator:'Genel',reference:'R1',devices:[]};
-const device={id:'1',asset:'IST-MT001',date:'2026-12-17',operator:'Özel',reference:'R2',notes:'İlk\n\nSon',measurements:[{ref:'-18,00',reading:'-17,9'},{ref:'90.00',reading:'90.20'}]};
-const options={firm:'Kerman',category:'MT'};
-test('decimal and negative readings keep precision; missing is not zero',()=>{
- assert.equal(deviation('-18,00','-17,9'),'0,10');
- assert.equal(deviation('0','0'),'0');
- assert.equal(deviation('90.00','90.20'),'0,20');
- assert.equal(deviation('','0'),'');
- assert.equal(deviation('abc','0'),'');
- assert.equal(toleranceText('2.5'),'±2,5');
- assert.equal(toleranceText('-2'),null);
+import {certificateFor,categoryFor,supportsCertificate,deviation,validDevices,certificateFilename,toleranceText,environmentFor,dateNextYear,locationFor} from '../src/certificateData.js';
+import {validateCertificateDefaults} from '../src/certificateArtwork.js';
+const record={type:'two',title:'Deneme',date:'2026-12-18',operator:'Genel',devices:[]};
+const d={id:'a',asset:'IST-MT001',serial:'MUST NOT PRINT',measurements:[{ref:'-18,00',reading:'-17,9'},{ref:'90.00',reading:'90.20'}]};
+const defs=validateCertificateDefaults({customer:'Test müşteri',locations:{IST:'Test yer'},templates:{'Kerman-MT':{manufacturer:'TFA',model:'-',range:'-50 / 150 °C',resolution:'0,1 °C',method:'Test yöntem',procedure:'Test prosedür',reference:'Test referans'},'Kerman-DT':{manufacturer:'TFA',model:'31.1119',range:'-55 / 250 °C',resolution:'0,2 / 1 °C',method:'Test yöntem',procedure:'Test prosedür',reference:'Test ref',emissivity:'0,95',distance:'1 cm'}},environment:{tempStart:'21,3',tempEnd:'21,6',humidityStart:'47,4',humidityEnd:'49,6',tempUncertainty:'0,5',humidityUncertainty:'2'}});
+const options={firm:'Kerman',defaults:defs,environment:defs.environment};
+const val=(c,k)=>c.fields.find(f=>f[0]===k)[1];
+test('MT/DT determined by actual laser reading; no other certificate types',()=>{
+ assert.equal(categoryFor(record,d),'MT');
+ const laser={...record,type:'laser'},refs=[...d.measurements,{ref:'-18',reading:''},{ref:'90',reading:''}];
+ assert.equal(categoryFor(laser,{...d,measurements:refs}),'MT');
+ assert.equal(categoryFor(laser,{...d,measurements:[...d.measurements,{ref:'-18',reading:'-17'},{ref:'90',reading:'89'}]}),'DT');
+ assert.equal(supportsCertificate({type:'scale'}),false);
+ assert.throws(()=>certificateFor({type:'scale'},d,options));
 });
-test('device-specific fields override shared values; record is unchanged',()=>{
- const before=JSON.stringify([temp,device]);
- const c=certificateFor(temp,device,{...options,tolerance:'2'});
- assert.equal(c.fields.find(f=>f[0]==='Ölçüm tarihi')[1],'17.12.2026');
- assert.equal(c.fields.find(f=>f[0]==='Ölçümü yapan')[1],'Özel');
- assert.equal(c.fields.find(f=>f[0]==='Referans')[1],'R2');
- assert.equal(c.sections[0].rows[0][3],'0,10');
+test('common defaults + series number always blank, actual values take priority',()=>{
+ const c=certificateFor(record,d,options);
+ assert.equal(val(c,'Müşteri / birim'),'Test müşteri');
+ assert.equal(val(c,'Seri no'),'');
+ assert.equal(val(c,'Kullanım yeri'),'Test yer');
+ assert.equal(val(c,'Model'),'-');
+ assert.equal(val(c,'Çalışma aralığı'),'-50 / 150 °C');
+ assert.equal(c.method,'Test yöntem');assert.equal(c.metadataComplete,true);
  assert.equal(c.sections[0].rows[0][4],'±2');
- assert.equal(c.notes[0][1],'İlk\n\nSon');
- assert.equal(JSON.stringify([temp,device]),before);
+ const override=certificateFor(record,{...d,brand:'TFA 30.1047',range:'-40 / 250 °C'},options);
+ assert.equal(val(override,'Model'),'30.1047');assert.equal(val(override,'Çalışma aralığı'),'-40 / 250 °C');
+ const explicit=certificateFor(record,d,{...options,deviceOverride:{location:'Özel',model:'ABC'}});
+ assert.equal(val(explicit,'Model'),'ABC');assert.equal(val(explicit,'Kullanım yeri'),'Özel');
 });
-test('only two entered indicator readings from scale; ignore calibration tests and automatic loads',()=>{
- const d={asset:'AOE1',loads:['10','1250','2500','3750','5000'],measurements:[{reading:'0'},{reading:''},{reading:''},{reading:'3749'}],adjusted:['11'],repeatLoad:'2500',repeat:['2499'],eccentricLoad:'2000',eccentric:['2001']};
- const c=certificateFor({...temp,type:'scale'},d,{firm:'Metroloji',category:'AOE',tolerances:['1','2']});
- assert.equal(c.sections.length,1);
- assert.deepEqual(c.sections[0].rows,[['10 g ölçümü','10','0','-10','±1'],['3750 g ölçümü','3750','3749','-1','±2']]);
- assert.equal(c.missing,0);
- assert.equal(c.needsRows,false);
- assert.equal(c.procedure,'Doğrulama');
- assert.throws(()=>certificateFor({...temp,type:'scale'},d,{firm:'Metroloji',category:'AOE',procedure:'Kalibrasyon'}));
- d.measurements[2].reading='2500';
- assert.equal(certificateFor({...temp,type:'scale'},d,{firm:'Kerman',category:'Terazi'}).needsRows,true);
- const manual=certificateFor({...temp,type:'scale'},d,{firm:'Kerman',category:'Terazi',scaleRows:[0,2]});
- assert.equal(manual.needsRows,false);
- assert.equal(manual.sections[0].rows[1][1],'2500');
- assert.equal(certificateFor({...temp,type:'scale'},d,{firm:'Kerman',category:'Terazi',scaleRows:[0,0]}).needsRows,true);
+test('the Excel environmental data yields exact shown rounded averages',()=>{
+ const env=environmentFor(defs.environment);
+ assert.equal(env[0].average,'21,5');assert.equal(env[1].average,'48,5');
+ assert.equal(env[0].uncertainty,'0,5');assert.equal(env[1].uncertainty,'2');
+ assert.equal(environmentFor({humidityStart:'-1',humidityEnd:'25'})[1].valid,false);
+ assert.equal(certificateFor(record,d,{...options,environment:{}}).metadataComplete,false);
 });
-test('two-point sheet can create AOE in grams, blank tolerance stays blank',()=>{
- const c=certificateFor(temp,{...device,measurements:[{ref:'500,0',reading:'500'},{ref:'7500',reading:'7498'}]},{firm:'Metroloji',category:'AOE'});
- assert.equal(c.unit,'g');assert.equal(c.sections[0].rows[1][3],'-2');assert.equal(c.sections[0].rows[1][4],'—');
-});
-test('DT includes two probe and two infrared measurements; MT uses probe only',()=>{
- const r={...temp,type:'laser'},d={...device,measurements:[...device.measurements,{ref:'1',reading:'2'},{ref:'3',reading:'4'}]};
- const c=certificateFor(r,d,{...options,category:'DT'});
- assert.equal(c.sections[0].rows.length,4);
- assert.equal(c.sections[0].rows[2][0],'Infrared (lazer) ölçümü');
- assert.equal(c.sections[0].rows[2][3],'1');
+test('mixed laser sheet may contain both MT and DT; incomplete DT is marked',()=>{
+ const r={...record,type:'laser'};
+ const c=certificateFor(r,{...d,measurements:[...d.measurements,{ref:'-18',reading:'-17'},{ref:'90',reading:''}]},options);
+ assert.equal(c.category,'DT');assert.equal(c.sections[0].rows.length,4);assert.equal(c.missing,1);assert.equal(c.emissivity,'0,95');
  assert.equal(certificateFor(r,d,options).sections[0].rows.length,2);
- assert.throws(()=>certificateFor(temp,device,{...options,firm:''}));
- assert.deepEqual(validDevices({devices:[device,{asset:' '},{asset:''}]}),[device]);
- assert.match(certificateFilename(c,2),/^003-IST-MT001-Kerman-taslak.pdf$/);
 });
-test('verified template tolerances default to ±2 with user override; blank remains blank',()=>{
- const c=certificateFor(temp,device,options);
- assert.equal(c.sections[0].rows[0][4],'±2');
- assert.equal(certificateFor(temp,device,{...options,tolerance:'3'}).sections[0].rows[1][4],'±3');
- assert.equal(certificateFor(temp,device,{...options,tolerance:''}).toleranceMissing,2);
- const oven=certificateFor(temp,device,{...options,category:'Fırın'});
- assert.deepEqual(oven.sections[0].rows.map(r=>[r[0],r[4]]),[['Fırın göstergesi','±10'],['Saplama probu','±2']]);
-});
-test('weight preset matches actual reference values; never copies tolerances onto different loads',()=>{
- const d={...device,measurements:[{ref:'1000',reading:'995'},{ref:'15000',reading:'14990'}]};
- const c=certificateFor(temp,d,{firm:'Kerman',category:'AOE',weightPreset:'ker-1000-15000'});
- assert.deepEqual(c.sections[0].rows.map(r=>r[4]),['±5','±15']);
- assert.equal(c.presetMismatch,false);
- const bad=certificateFor(temp,{...d,measurements:[{ref:'500',reading:'500'},d.measurements[1]]},{firm:'Kerman',category:'AOE',weightPreset:'ker-1000-15000'});
- assert.equal(bad.presetMismatch,true);
- assert.equal(bad.sections[0].rows[0][4],'—');
+test('numeric deviation and date; do not add a next date unless selected',()=>{
+ assert.equal(deviation('-18,00','-17,9'),'0,10');
+ assert.equal(deviation('','0'),'');
+ assert.equal(toleranceText('-2'),null);
+ assert.equal(dateNextYear('2024-02-29'),'28.02.2025');
+ assert.equal(certificateFor(record,d,{...options,nextYear:true}).nextDate,'18.12.2027');
+ assert.equal(certificateFor(record,d,options).nextDate,'');
+ assert.equal(locationFor('UNKNOWN',defs.locations),'');
+ assert.match(certificateFilename(certificateFor(record,d,options),0),/^001-IST-MT001-Kerman-taslak.pdf$/);
+ assert.deepEqual(validDevices({devices:[d,{asset:''}]}),[d]);
 });

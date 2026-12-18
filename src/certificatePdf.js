@@ -103,25 +103,26 @@ export async function renderCertificatePages(cert) {
     if(en)draw(ctx,en,x+12,y+21,11,black);
     y+=37;
   }
-  function field(label,value,{compact=false}={}){
+  function field(label,value,{compact=!kerman||kind==='details',blank=false}={}){
     const [tr,en]=splitLabels(label);
     const labelW=compact?200:217;
-    const valueSize=compact?13:14;
-    let lines=wrap(ctx,value||'—',cw-labelW-26,valueSize),first=true;
-    const lineH=valueSize+4;
+    const valueSize=compact?12:14;
+    let lines=wrap(ctx,value||(blank?'':'—'),cw-labelW-26,valueSize),first=true;
+    const lineH=valueSize+3;
+    const pad=compact?4:7, labelH=compact?13:15;
     while(lines.length){
       ensure(46);
       const cap=Math.max(1,Math.floor((limit-y-12)/lineH));
       const take=lines.splice(0,cap);
-      const labelLines=wrap(ctx,tr,labelW-24,13,true);
-      const rh=Math.max(kerman&&kind==='identity'?65:30,en?12+labelLines.length*15+14:30,12+take.length*lineH);
+      const labelLines=wrap(ctx,tr,labelW-24,compact?12:13,true);
+      const rh=Math.max(kerman&&kind==='identity'?60:28,en?2*pad+labelLines.length*labelH+10:28,2*pad+take.length*lineH);
       if(y+rh>limit){lines=[...take,...lines];newPage(kind);continue;}
       if(first){
-        labelLines.forEach((l,i)=>draw(ctx,l,x+12,y+7+i*15,13,black,true));
-        if(en)draw(ctx,en,x+12,y+7+labelLines.length*15,10,black);
-        draw(ctx,':',x+labelW-10,y+7,13,black);
+        labelLines.forEach((l,i)=>draw(ctx,l,x+12,y+pad+i*labelH,compact?12:13,black,true));
+        if(en)draw(ctx,en,x+12,y+pad+labelLines.length*labelH,10,black);
+        draw(ctx,':',x+labelW-10,y+pad,12,black);
       }
-      take.forEach((l,i)=>draw(ctx,l,x+labelW+5,y+7+i*lineH,valueSize,black));
+      take.forEach((l,i)=>draw(ctx,l,x+labelW+5,y+pad+i*lineH,valueSize,black));
       y+=rh;first=false;
     }
   }
@@ -144,21 +145,39 @@ export async function renderCertificatePages(cert) {
   function identity(){
     field('Cihazın sahibi / adresi|Customer / Address',f('Müşteri / birim'));
     field('Makine / Cihaz|Instrument / Device',f('Cihaz'));
-    field('İmalatçı / model|Manufacturer / Model',f('Marka / model'));
-    field('Seri numarası|Serial number',f('Seri no'));
-    field('Tanım numarası|Identification number',cert.asset);
+    field('İmalatçı|Manufacturer',f('Marka'));
+    field('Model|Model',f('Model'));
+    field('Seri numarası|Serial number','',{blank:true});
+    field('Tanım no / Müşteri tanım no|Identification number',cert.asset+' / '+cert.asset);
     field('Doğrulama tarihi|Date of verification',f('Ölçüm tarihi'));
+    if(!kerman&&cert.nextDate)field('Gelecek doğrulama tarihi|Next verification date',cert.nextDate);
+  }
+  function environmentTable(){
+    const titleH=26, headH=29, rowH=29, total=titleH+headH+rowH*2;
+    ensure(total);
+    box(ctx,x,y,cw,titleH,'#fff',rule);draw(ctx,'Çevre şartları / Environmental conditions',x+11,y+6,13,black,true);y+=titleH;
+    const widths=[196,118,118,118,152],headers=['Ölçüm birimi','Başlangıç / Start','Bitiş / Finish','Ortalama / Avg.','Belirsizlik ±'];
+    function row(values,h,bold){
+      let xx=x;
+      values.forEach((v,i)=>{box(ctx,xx,y,widths[i],h,'#fff',rule);center(v||'—',xx+widths[i]/2,y+8,11,bold);xx+=widths[i]});
+      y+=h;
+    }
+    row(headers,headH,true);
+    for(const r of cert.environment||[])row([r.label+' ('+r.unit+')',r.start,r.end,r.average,r.uncertainty],rowH,false);
   }
   function details(){
     field('Bulunduğu yer|Place',f('Kullanım yeri'),{compact:true});
+    field('Cihazın laboratuvara kabul tarihi|Date of receipt of device',cert.receiptDate,{compact:true,blank:true});
     field('Ölçüm aralığı|Measurement range',f('Çalışma aralığı'),{compact:true});
     field('Çözünürlük|Resolution',f('Çözünürlük'),{compact:true});
-    field('Prosedür / Doğrulama metodu|Verification method',cert.method,{compact:true});
-    field('Çevre şartları|Environmental conditions',cert.conditions,{compact:true});
+    if(kerman)field('Seri numarası|Serial number','',{compact:true,blank:true});
+    field('Prosedür|Procedure',cert.procedureText,{compact:true});
+    field('Doğrulama metodu|Verification method',cert.method,{compact:true});
+    environmentTable();
     field('Doğrulamada kullanılan cihaz|Reference equipment',f('Referans'),{compact:true});
     if(signed&&f('Ölçümü yapan'))field('Ölçümü yapan|Measurement operator',f('Ölçümü yapan'),{compact:true});
+    if(kerman)field('Açıklamalar|Remarks','Uygunluk değerlendirmesi müşteriye bırakılmıştır.',{compact:true});
     if(cert.notes.length){
-      gap(4);title('Açıklamalar','Remarks');
       for(const [label,value] of cert.notes)field(label,value,{compact:true});
     }
   }
@@ -172,10 +191,9 @@ export async function renderCertificatePages(cert) {
   newPage('results');
   title('Ölçüm Sonuçları / Measurement Results',cert.unit);
   const section=cert.sections[0];
-  gap(25);center(section.title,W/2,y,15,true);y+=30;
-  const zone=kerman||cert.category==='DT';
+  let zone=kerman;
   const widths=zone?[180,118,138,110,106]:[154,178,148,172];
-  const tw=widths.reduce((a,b)=>a+b,0), tx=(W-tw)/2;
+  const tw=widths.reduce((a,b)=>a+b,0),tx=(W-tw)/2;
   const headings=zone?[
     'Ölçüm bölgesi\nMeasurement zone',
     'Referans değer\nReference value\n'+cert.unit,
@@ -189,23 +207,29 @@ export async function renderCertificatePages(cert) {
     'Tolerans\nTolerance\n'+cert.unit,
   ];
   function resultRow(values,header=false){
-    const sz=header?12:14, lh=header?16:20;
+    const sz=header?12:14,lh=header?16:20;
     const lines=values.map((v,i)=>wrap(ctx,v,widths[i]-14,sz,header));
     const rh=Math.max(header?78:45,20+Math.max(...lines.map(a=>a.length))*lh);
-    ensure(rh);
-    let xx=tx;
+    ensure(rh);let xx=tx;
     lines.forEach((arr,i)=>{
       box(ctx,xx,y,widths[i],rh,'#fff',rule);
       arr.forEach((l,j)=>center(l,xx+widths[i]/2,y+(rh-arr.length*lh)/2+j*lh,sz,header));
       xx+=widths[i];
     });y+=rh;
   }
-  resultRow(headings,true);
-  for(const row of section.rows)resultRow(zone?row:row.slice(1));
-  gap(20);
-  field('Sapma hesabı|Deviation','Gösterge − referans');
-  if(cert.missing||cert.invalid)field('Kontrol gerekli|Review required',`${cert.missing} eksik ölçüm çifti; ${cert.invalid} geçersiz değer.`);
-  field('Uygunluk / onay|Conformity / approval',signed?'Uygunluk değerlendirmesi otomatik yapılmamıştır.':'Uygunluk kararı ve yetkili onayı verilmemiştir.');
+  function resultsTable(label,rows){
+    gap(20);ensure(140);center(label,W/2,y,14,true);y+=27;
+    resultRow(headings,true);
+    for(const row of rows)resultRow(zone?row:row.slice(1));
+  }
+  if(cert.category==='DT'&&!kerman){
+    resultsTable('Ürün saplama probu / Food immersion probe',section.rows.slice(0,2));
+    resultsTable('Lazer ölçüm göstergesi / Laser measurement indicator'+(cert.emissivity?' · Emisivite '+cert.emissivity:''),section.rows.slice(2));
+  }else{
+    const rows=section.rows.map((row,i)=>i>=2&&cert.category==='DT'&&cert.distance?[row[0]+' ('+cert.distance+')',...row.slice(1)]:row);
+    resultsTable(section.title+(cert.category==='DT'&&cert.emissivity?' · Emisivite '+cert.emissivity:''),rows);
+  }
+  if(cert.missing||cert.invalid){gap(12);field('Kontrol gerekli|Review required',`${cert.missing} eksik ölçüm çifti; ${cert.invalid} geçersiz değer.`);}
   for(let i=0;i<pages.length;i++){
     const p=pages[i];
     ctx=p.ctx;
