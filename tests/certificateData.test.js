@@ -1,0 +1,42 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {certificateFor,deviation,validDevices,certificateFilename} from '../src/certificateData.js';
+const temp={type:'two',title:'Deneme',customer:'Örnek',date:'2026-12-18',operator:'Genel',reference:'R1',devices:[]};
+const device={id:'1',asset:'IST-MT001',date:'2026-12-17',operator:'Özel',reference:'R2',notes:'İlk\n\nSon',measurements:[{ref:'-18,00',reading:'-17,9'},{ref:'90.00',reading:'90.20'}]};
+const options={firm:'Kerman',category:'MT',procedure:'Doğrulama'};
+test('decimal and negative readings keep precision; missing is not zero',()=>{
+ assert.equal(deviation('-18,00','-17,9'),'0,10');
+ assert.equal(deviation('0','0'),'0');
+ assert.equal(deviation('90.00','90.20'),'0,20');
+ assert.equal(deviation('','0'),'');
+ assert.equal(deviation('abc','0'),'');
+});
+test('device-specific fields override shared values; record is unchanged',()=>{
+ const before=JSON.stringify([temp,device]);
+ const c=certificateFor(temp,device,options);
+ assert.equal(c.fields.find(f=>f[0]==='Ölçüm tarihi')[1],'17.12.2026');
+ assert.equal(c.fields.find(f=>f[0]==='Ölçümü yapan')[1],'Özel');
+ assert.equal(c.fields.find(f=>f[0]==='Referans')[1],'R2');
+ assert.equal(c.sections[0].rows[0][3],'0,10');
+ assert.equal(c.notes[0][1],'İlk\n\nSon');
+ assert.equal(JSON.stringify([temp,device]),before);
+});
+test('scale preserves all test groups, adjusted values and blank readings',()=>{
+ const d={asset:'AOE1',loads:['10','1250','2500','3750','5000'],measurements:[{reading:'0'},{reading:'1250'}],adjusted:['11'],repeatLoad:'2500',repeat:['2499'],eccentricLoad:'2000',eccentric:['2001']};
+ const c=certificateFor({...temp,type:'scale'},d,{firm:'Metroloji',category:'AOE',procedure:'Kalibrasyon'});
+ assert.equal(c.sections.length,3);
+ assert.deepEqual(c.sections[0].rows[0],['Min','10','0','-10','11']);
+ assert.equal(c.sections[0].rows[2][2],'—');
+ assert.equal(c.sections[1].rows[0][3],'-1');
+ assert.equal(c.sections[2].rows[0][3],'1');
+ assert.ok(c.missing>0);
+});
+test('laser measurements are separate, template choice is mandatory',()=>{
+ const c=certificateFor({...temp,type:'laser'},{...device,measurements:[...device.measurements,{ref:'1',reading:'2'},{ref:'3',reading:'4'}]},options);
+ assert.equal(c.sections.length,2);
+ assert.equal(c.sections[1].rows[0][3],'1');
+ assert.throws(()=>certificateFor(temp,device,{...options,category:'Terazi'}));
+ assert.throws(()=>certificateFor(temp,device,{...options,firm:''}));
+ assert.deepEqual(validDevices({devices:[device,{asset:' '},{asset:''}]}),[device]);
+ assert.match(certificateFilename(c,2),/^003-IST-MT001-Kerman-taslak.pdf$/);
+});
