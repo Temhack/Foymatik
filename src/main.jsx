@@ -10,7 +10,7 @@ import {FileSpreadsheet, Image as ImageIcon, Printer, Plus, Trash2, ArrowLeft, A
 import './style.css';
 import './appearance.css';
 
-const APP_VERSION='v0.12.8';
+const APP_VERSION='v0.12.9';
 const KEY='foymatik_records_v1';
 const TYPES={
   two:{label:'2’li Föy',name:'2’li ölçüm föyü',cols:3,rows:2,icon:Layers2,description:'Üç cihaz yan yana, standart ölçüm girişleri'},

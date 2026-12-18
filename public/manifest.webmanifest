@@ -1,21 +1,17 @@
 {
+  "id": "/",
   "name": "Föymatik",
   "short_name": "Föymatik",
-  "description": "Akıllı Kalibrasyon Uygulaması",
+  "description": "Kalibrasyon ölçüm föyleri ve doğrulama sertifikaları",
+  "lang": "tr",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#0b0f14",
-  "theme_color": "#0b0f14",
+  "background_color": "#0d0d0f",
+  "theme_color": "#151516",
   "icons": [
-    {
-      "src": "/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    }
+    { "src": "/icons/foymatik-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/foymatik-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/foymatik-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
