@@ -44,14 +44,14 @@ export function renderCertificatePages(cert) {
     draw(ctx,cert.firm+'  /  '+cert.category,M,54,16,accent,true);
     draw(ctx,cert.procedure+' Sertifikası Taslağı',M,82,29,ink,true);
     draw(ctx,'Varlık no: '+cert.asset,M,121,15,muted,true);
-    box(ctx,W-M-94,51,94,25,'#fff4dc','#b78a35');
-    draw(ctx,'TASLAK',W-M-80,57,12,'#875c16',true);
+    box(ctx,W-M-94,51,94,25,'#fff',border);
+    draw(ctx,'TASLAK',W-M-80,57,12,ink,true);
     y=157;
   }
   function ensure(height){if(y+height>BOTTOM)newPage();}
   const contentW=W-2*M;
   function heading(title){
-    ensure(65);box(ctx,M,y,contentW,31,accent,null);draw(ctx,title,M+11,y+8,14,'#fff',true);y+=31;
+    ensure(65);box(ctx,M,y,contentW,31,'#fff',accent);draw(ctx,title,M+11,y+8,14,accent,true);y+=31;
   }
   function tableRow(cells,widths,opts={}) {
     const size=opts.header?12:14,lineH=opts.header?16:19;
@@ -63,7 +63,7 @@ export function renderCertificatePages(cert) {
       const rh=14+Math.max(...part.map(l=>l.length))*lineH;
       let x=M;
       part.forEach((lines,i)=>{
-        box(ctx,x,y,widths[i],rh,opts.header?'#edf2f7':i===0?'#f7f9fb':'#ffffff');
+        box(ctx,x,y,widths[i],rh,'#fff');
         lines.forEach((s,j)=>draw(ctx,s,x+9,y+7+j*lineH,size,ink,opts.header));
         x+=widths[i];
       });
