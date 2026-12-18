@@ -9,6 +9,22 @@ export const CATEGORIES = {
 };
 export const SCALE_ROWS = ['Min', '%25', '%50', '%75', '%100'];
 export const isWeight = category => category === 'AOE' || category === 'Terazi';
+// Termal doğrulama şablonlarındaki doğrulanmış değerler. Terazi toleransı cihaza özeldir.
+export function templateTolerances(category,type){
+  if(['MT','DT','Sabit','SBT','Lazer Termometre'].includes(category))return {common:'2',points:['','','','']};
+  if(category==='Fırın'&&type==='two')return {common:'',points:['10','2','','']};
+  return {common:'',points:['','','','']};
+}
+export const WEIGHT_PRESETS={
+  Kerman:[
+    {id:'ker-1000-15000',label:'Excel: 1000 / 15000 g (±5 / ±15 g)',refs:[1000,15000],values:['5','15']},
+    {id:'ker-5-1000',label:'PDF: 5 / 1000 g (±0,1 / ±0,2 g)',refs:[5,1000],values:['0,1','0,2']},
+  ],
+  Metroloji:[
+    {id:'met-100000-700000',label:'Excel: 100000 / 700000 g (±200 / ±600 g)',refs:[100000,700000],values:['200','600']},
+    {id:'met-500-7500',label:'PDF: 500 / 7500 g (±2 / ±6 g)',refs:[500,7500],values:['2','6']},
+  ],
+};
 export const str = value => value == null ? '' : String(value);
 const has = value => str(value).trim() !== '';
 const valueOr = (value, common) => has(value) ? str(value) : str(common);
@@ -46,14 +62,20 @@ export function certificateFor(record, device, options) {
   const weight=isWeight(options.category), unit=weight?'g':'°C';
   const dual=options.category==='DT', laser=options.category==='Lazer Termometre';
   const rows=device.measurements||[];
-  let missing=0,invalid=0,measured=0,needsRows=false;
-  const tolerances=options.tolerances||[];
+  let missing=0,invalid=0,measured=0,needsRows=false,toleranceMissing=0,presetMismatch=false;
+  const defaults=templateTolerances(options.category,record.type);
+  const tolerances=options.tolerances??defaults.points;
+  const preset=weight?(WEIGHT_PRESETS[options.firm]||[]).find(p=>p.id===options.weightPreset):null;
+  const common=options.tolerance??defaults.common;
   function makeRow(label,ref,reading,index){
     if (!has(ref) || !has(reading)) missing++;
     if ((has(ref) && !parseMeasurement(ref)) || (has(reading) && !parseMeasurement(reading))) invalid++;
     if (parseMeasurement(ref) && parseMeasurement(reading)) measured++;
-    const tol=toleranceText(valueOr(tolerances[index],options.tolerance));
+    let raw=valueOr(tolerances[index],common);
+    if(preset){if(parseMeasurement(ref)?.n===preset.refs[index])raw=preset.values[index];else{raw='';presetMismatch=true;}}
+    const tol=toleranceText(raw);
     if(tol===null)invalid++;
+    if(!tol)toleranceMissing++;
     return [label,decimalDisplay(ref),decimalDisplay(reading),display(deviation(ref,reading)),display(tol)];
   }
   let results=[];
@@ -77,7 +99,7 @@ export function certificateFor(record, device, options) {
   }else{
     const indices=dual?[0,1,2,3]:laser?[2,3]:record.type==='three'?[0,1,2]:[0,1];
     results=indices.map((idx,i)=>{
-      const label=dual?(idx<2?'Saplama prob ölçümü':'Infrared (lazer) ölçümü'):laser?'Infrared (lazer) ölçümü':options.category==='MT'?'Saplama prob ölçümü':(i+1)+'. ölçüm';
+      const label=dual?(idx<2?'Saplama prob ölçümü':'Infrared (lazer) ölçümü'):laser?'Infrared (lazer) ölçümü':options.category==='MT'?'Saplama prob ölçümü':options.category==='Fırın'&&record.type==='two'?(i===0?'Fırın göstergesi':'Saplama probu'):(i+1)+'. ölçüm';
       return makeRow(label,rows[idx]?.ref,rows[idx]?.reading,i);
     });
   }
@@ -97,12 +119,12 @@ export function certificateFor(record, device, options) {
   ].map(([label,value])=>[label,display(value)]);
   return {
     asset:str(device.asset).trim(),firm:options.firm,category:options.category,procedure:'Doğrulama',unit,
-    source:str(record.title),fields,sections:[{title:weight?'Terazi göstergesi':'Termometre göstergesi',headers:['Ölçüm bölgesi','Referans ('+unit+')','Gösterge ('+unit+')','Sapma ('+unit+')','Tolerans ('+unit+')'],rows:results}],missing,invalid,measured,needsRows,
+    source:str(record.title),fields,sections:[{title:weight?'Terazi göstergesi':'Termometre göstergesi',headers:['Ölçüm bölgesi','Referans ('+unit+')','Gösterge ('+unit+')','Sapma ('+unit+')','Tolerans ('+unit+')'],rows:results}],missing,invalid,measured,needsRows,toleranceMissing,presetMismatch,
     method:str(options.method),conditions:str(options.conditions),
     notes:[...(has(record.notes)?[['Genel not',str(record.notes)]]:[]),...(has(device.notes)?[['Cihaz açıklaması',str(device.notes)]]:[])],
   };
 }
 export const certificateFilename = (cert, index) => {
   const name = cert.asset.replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^\.+/,'').slice(0,80) || 'cihaz';
-  return (index == null ? '' : String(index+1).padStart(3,'0')+'-') + name + '-'+cert.firm+'-taslak.pdf';
+  return (index == null ? '' : String(index+1).padStart(3,'0')+'-') + name + '-'+cert.firm+(cert.artwork?'':'-taslak')+'.pdf';
 };

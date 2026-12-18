@@ -1,5 +1,6 @@
 import {jsPDF} from 'jspdf';
 import {certificateFilename} from './certificateData.js';
+import {CERTIFICATE_LOGOS} from './certificateLogos.js';
 
 const W=794,H=1123,M=48,BOTTOM=H-65;
 const FONT='Arial, sans-serif';
@@ -32,8 +33,29 @@ function box(ctx,x,y,w,h,fill,stroke=border){
   if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.strokeRect(x,y,w,h);}
 }
 // Firma örneklerindeki sayfa düzeni: Kerman kapak/bilgiler/sonuç; Metroloji bilgiler/sonuç.
-// Gerçek logo, kaşe ve yetkili imza kopyalanmaz. Eksik bilgiler boş kalır.
-export function renderCertificatePages(cert) {
+// Kamuya açık kod yalnızca firma logolarını içerir. İmzalar yerel ve yetkili kullanıcı seçimine bağlıdır.
+const logoCache=new Map();
+function loadImage(src){
+  return new Promise((resolve,reject)=>{
+    const im=new Image();
+    im.onload=()=>resolve(im);
+    im.onerror=()=>reject(Error('Logo veya imza görseli açılamadı.'));
+    im.src=src;
+  });
+}
+function logoFor(firm){
+  if(!logoCache.has(firm))logoCache.set(firm,loadImage(CERTIFICATE_LOGOS[firm]).catch(e=>{logoCache.delete(firm);throw e;}));
+  return logoCache.get(firm);
+}
+function fitPicture(ctx,img,x,y,w,h){
+  const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight);
+  const dw=img.naturalWidth*scale,dh=img.naturalHeight*scale;
+  ctx.drawImage(img,x+(w-dw)/2,y+(h-dh)/2,dw,dh);
+}
+export async function renderCertificatePages(cert) {
+  const logo=await logoFor(cert.firm);
+  const signed=!!cert.artwork;
+  const art=signed?await Promise.all([cert.artwork.seal,cert.artwork.verifier,cert.artwork.approver].map(loadImage)):null;
   const pages=[];
   const kerman=cert.firm==='Kerman';
   const x=M, cw=W-2*M, right=W-M;
@@ -49,9 +71,8 @@ export function renderCertificatePages(cert) {
     ctx=canvas.getContext('2d');ctx.scale(2,2);
     box(ctx,0,0,W,H,'#fff',null);box(ctx,x,42,cw,H-104,null,rule);
     pages.push({canvas,ctx});kind=part;
-    const title=kerman?'KERMAN':'METROLOJİ';
-    draw(ctx,title,x+16,60,22,black,true);
-    if(kerman)draw(ctx,'LABORATUVAR CİHAZLARI',x+17,90,10,black,true);
+    fitPicture(ctx,logo,x+12,54,174,kerman?42:56);
+    if(kerman)draw(ctx,'LABORATUVAR CİHAZLARI',x+17,100,10,black,true);
     const first=pages.length===1;
     if(first){
       center('Doğrulama Sertifikası',W/2,130,24,true);
@@ -68,7 +89,7 @@ export function renderCertificatePages(cert) {
     safeLines.forEach((line,i)=>center(line,bx+bw/2,by+6+i*15,12,true));
     const date=f('Ölçüm tarihi');
     center(/^\d{2}\.\d{2}\.\d{4}$/.test(date)?date.slice(3,5)+'-'+date.slice(-2):date,bx+bw/2,by+bh-17,11);
-    draw(ctx,'ONAYSIZ TASLAK',x+16,first?188:126,10,black,true);
+    if(!signed)draw(ctx,'ONAYSIZ TASLAK',x+16,first?188:126,10,black,true);
     y=first?209:150;
     box(ctx,x,y-7,cw,1,rule,null);
   }
@@ -106,16 +127,19 @@ export function renderCertificatePages(cert) {
   }
   function gap(n=10){y+=n;}
   function approval(){
-    ensure(125);
-    y=Math.max(y+8,limit-140);
+    ensure(146);
+    y=Math.max(y+8,limit-158);
     box(ctx,x,y,cw,1,rule,null);y+=10;
     const labels=[['Mühür / Kaşe','Seal'],['Yayımlandığı tarih','Date of issue'],['Doğrulamayı yapan','Verification by'],['Onaylayan','Approval']];
     labels.forEach(([tr,en],i)=>{
       const mid=x+(i+.5)*cw/4;
       center(tr,mid,y,12,true);center(en,mid,y+15,10);
-      if(i===2){const lines=wrap(ctx,f('Ölçümü yapan'),cw/4-12,11);lines.slice(0,3).forEach((l,j)=>center(l,mid,y+35+j*14,11));}
+      const name=i===1?(signed?cert.issueDate:''):i===2?(signed?cert.artwork.verifierName:f('Ölçümü yapan')):i===3&&signed?cert.artwork.approverName:'';
+      if(name){const lines=wrap(ctx,name,cw/4-12,11);lines.slice(0,2).forEach((l,j)=>center(l,mid,y+30+j*12,11));}
+      const image=art&&(i===0?art[0]:i===2?art[1]:i===3?art[2]:null);
+      if(image)fitPicture(ctx,image,mid-cw/8+7,y+56,cw/4-14,62);
     });
-    y+=88;
+    y+=120;
   }
   function identity(){
     field('Cihazın sahibi / adresi|Customer / Address',f('Müşteri / birim'));
@@ -132,6 +156,7 @@ export function renderCertificatePages(cert) {
     field('Prosedür / Doğrulama metodu|Verification method',cert.method,{compact:true});
     field('Çevre şartları|Environmental conditions',cert.conditions,{compact:true});
     field('Doğrulamada kullanılan cihaz|Reference equipment',f('Referans'),{compact:true});
+    if(signed&&f('Ölçümü yapan'))field('Ölçümü yapan|Measurement operator',f('Ölçümü yapan'),{compact:true});
     if(cert.notes.length){
       gap(4);title('Açıklamalar','Remarks');
       for(const [label,value] of cert.notes)field(label,value,{compact:true});
@@ -180,17 +205,17 @@ export function renderCertificatePages(cert) {
   gap(20);
   field('Sapma hesabı|Deviation','Gösterge − referans');
   if(cert.missing||cert.invalid)field('Kontrol gerekli|Review required',`${cert.missing} eksik ölçüm çifti; ${cert.invalid} geçersiz değer.`);
-  field('Uygunluk / onay|Conformity / approval','Uygunluk kararı ve yetkili onayı verilmemiştir.');
+  field('Uygunluk / onay|Conformity / approval',signed?'Uygunluk değerlendirmesi otomatik yapılmamıştır.':'Uygunluk kararı ve yetkili onayı verilmemiştir.');
   for(let i=0;i<pages.length;i++){
     const p=pages[i];
     ctx=p.ctx;
-    draw(ctx,'Onaysız taslak · Yetkili kontrol ve imza gerektirir.',x,H-55,11,black);
+    draw(ctx,signed?'Görsel imza ve kaşe · Elektronik imza değildir.':'Onaysız taslak · Yetkili kontrol ve imza gerektirir.',x,H-55,11,black);
     draw(ctx,`Sayfa / Page ${i+1} / ${pages.length}`,right-120,H-55,11,black,true);
   }
   return pages.map(p=>p.canvas);
 }
-function append(pdf,cert,first){
-  const pages=renderCertificatePages(cert);
+async function append(pdf,cert,first){
+  const pages=await renderCertificatePages(cert);
   for(const canvas of pages){
     if(!first)pdf.addPage();
     pdf.addImage(canvas.toDataURL('image/jpeg',.92),'JPEG',0,0,210,297,undefined,'FAST');
@@ -204,18 +229,18 @@ export async function exportCertificates(certs,mode){
     const {default:JSZip}=await import('jszip');
     const zip=new JSZip();
     for(let i=0;i<certs.length;i++){
-      const pdf=newPdf();append(pdf,certs[i],true);
+      const pdf=newPdf();await append(pdf,certs[i],true);
       zip.file(certificateFilename(certs[i],i),pdf.output('arraybuffer'));
       // Tarayıcıya arayüzü güncellemesi için fırsat ver.
       if(i%5===4)await new Promise(resolve=>setTimeout(resolve,0));
     }
-    return {blob:await zip.generateAsync({type:'blob',compression:'STORE'}),name:'Foymatik-sertifika-taslaklari.zip',mime:'application/zip'};
+    return {blob:await zip.generateAsync({type:'blob',compression:'STORE'}),name:certs.every(c=>c.artwork)?'Foymatik-sertifikalari.zip':'Foymatik-sertifika-taslaklari.zip',mime:'application/zip'};
   }
   const pdf=newPdf();
   for(let i=0;i<certs.length;i++){
-    append(pdf,certs[i],i===0);
+    await append(pdf,certs[i],i===0);
     if(i%5===4)await new Promise(resolve=>setTimeout(resolve,0));
   }
-  return {blob:pdf.output('blob'),name:certs.length===1?certificateFilename(certs[0]):'Foymatik-toplu-sertifika-taslaklari.pdf',mime:'application/pdf'};
+  return {blob:pdf.output('blob'),name:certs.length===1?certificateFilename(certs[0]):certs.every(c=>c.artwork)?'Foymatik-toplu-sertifikalari.pdf':'Foymatik-toplu-sertifika-taslaklari.pdf',mime:'application/pdf'};
 }
 

@@ -55,3 +55,20 @@ test('DT includes two probe and two infrared measurements; MT uses probe only',(
  assert.deepEqual(validDevices({devices:[device,{asset:' '},{asset:''}]}),[device]);
  assert.match(certificateFilename(c,2),/^003-IST-MT001-Kerman-taslak.pdf$/);
 });
+test('verified template tolerances default to ±2 with user override; blank remains blank',()=>{
+ const c=certificateFor(temp,device,options);
+ assert.equal(c.sections[0].rows[0][4],'±2');
+ assert.equal(certificateFor(temp,device,{...options,tolerance:'3'}).sections[0].rows[1][4],'±3');
+ assert.equal(certificateFor(temp,device,{...options,tolerance:''}).toleranceMissing,2);
+ const oven=certificateFor(temp,device,{...options,category:'Fırın'});
+ assert.deepEqual(oven.sections[0].rows.map(r=>[r[0],r[4]]),[['Fırın göstergesi','±10'],['Saplama probu','±2']]);
+});
+test('weight preset matches actual reference values; never copies tolerances onto different loads',()=>{
+ const d={...device,measurements:[{ref:'1000',reading:'995'},{ref:'15000',reading:'14990'}]};
+ const c=certificateFor(temp,d,{firm:'Kerman',category:'AOE',weightPreset:'ker-1000-15000'});
+ assert.deepEqual(c.sections[0].rows.map(r=>r[4]),['±5','±15']);
+ assert.equal(c.presetMismatch,false);
+ const bad=certificateFor(temp,{...d,measurements:[{ref:'500',reading:'500'},d.measurements[1]]},{firm:'Kerman',category:'AOE',weightPreset:'ker-1000-15000'});
+ assert.equal(bad.presetMismatch,true);
+ assert.equal(bad.sections[0].rows[0][4],'—');
+});
