@@ -1,4 +1,5 @@
 import React,{useEffect,useMemo,useState} from 'react';
+import {m as motion,useReducedMotion} from 'motion/react';
 import {ArrowLeft, CheckSquare, Download, Eye, FileCheck, FileText, FolderOpen, Package, AlertCircle} from 'lucide-react';
 import {FIRMS,supportsCertificate,categoryFor,toleranceText,certificateFor,validDevices,dateText,environmentFor} from './certificateData.js';
 import {exportCertificates,renderCertificatePages} from './certificatePdf.js';
@@ -8,6 +9,7 @@ const emptyEnv=()=>({tempStart:'',tempEnd:'',humidityStart:'',humidityEnd:'',tem
 const groupFields=[['manufacturer','İmalatçı'],['model','Model'],['range','Ölçüm aralığı'],['resolution','Çözünürlük'],['procedure','Prosedür'],['method','Doğrulama metodu'],['reference','Doğrulamada kullanılan referans cihaz']];
 
 export default function Certificates({records,initialRecordId,onBack,onFile}){
+  const reducedMotion=useReducedMotion();
   const eligibleRecords=records.filter(supportsCertificate);
   const initial=eligibleRecords.find(r=>r.id===initialRecordId);
   const [recordId,setRecordId]=useState(initial?.id||'');
@@ -87,7 +89,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
   const env=environmentFor(environment);
   return <section className="content certificates-page">
     <button type="button" className="back" onClick={onBack}><ArrowLeft size={17}/> Föylere dön</button>
-    <div className="cert-heading"><div><h1><FileCheck size={27}/> MT / DT Sertifikaları</h1><p>Bir föy seç, cihazları işaretle ve doğrulama sertifikalarını topluca hazırla.</p></div></div>
+    <motion.div className="cert-heading" initial={reducedMotion?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:0.28,ease:[0.22,1,0.36,1]}}><div><h1><FileCheck size={27}/> MT / DT Sertifikaları</h1><p>Bir föy seç, cihazları işaretle ve doğrulama sertifikalarını topluca hazırla.</p></div></motion.div>
     <div className="cert-layout">
       <div className="cert-main">
         <div className="cert-card">
