@@ -1,5 +1,5 @@
 import {SCALE_PROFILES,capacityGrams} from './deviceHelpers.js';
-import {AOE_CATALOG,AOE_REFERENCE_SETS,catalogDevice} from './aoeCatalog.js';
+import {AOE_CATALOG,AOE_CALIBRATION_SPECS,AOE_REFERENCE_SETS,catalogDevice} from './aoeCatalog.js';
 // AOE örneklerinin değişmeyen prosedür / metot metinleri. Gerçek kütle
 // sertifikası numaraları ve ölçüm şartları örnekten kopyalanmaz.
 const KERMAN={procedure:'Referans M1 sınıfı kütleler ile karşılaştırma yöntemine göre ölçümler yapılmıştır.',method:'T-16 Terazi Doğrulama Talimatı'};
@@ -35,7 +35,7 @@ export const AOE_SCALE_PACKAGES=SCALE_PROFILES.map(p=>({
   points:[p.min,...p.loads.slice(1)].map(gramNumber).filter(n=>n!==null),
 }));
 // Additional equipment ranges explicitly documented by the verification examples.
-const extraPackages=AOE_CATALOG.filter((e,i,all)=>all.findIndex(v=>v.capacity===e.capacity&&normalizedResolution(v.resolution)===normalizedResolution(e.resolution))===i)
+const extraPackages=[...AOE_CATALOG,...AOE_CALIBRATION_SPECS].filter((e,i,all)=>all.findIndex(v=>v.capacity===e.capacity&&normalizedResolution(v.resolution)===normalizedResolution(e.resolution))===i)
   .filter(e=>!AOE_SCALE_PACKAGES.some(p=>p.capacity===e.capacity&&normalizedResolution(p.resolution)===normalizedResolution(e.resolution)))
   .map(e=>({id:e.capacity+':'+normalizedResolution(e.resolution),capacity:e.capacity,resolution:e.resolution,range:e.capacity+' g',label:e.capacity+' g · '+e.resolution+' · Belge örneği',points:e.points.map(([n])=>n)}));
 export const AOE_AVAILABLE_PACKAGES=[...AOE_SCALE_PACKAGES,...extraPackages];
@@ -83,7 +83,14 @@ export function suggestAoe(device,firm,{range='',resolution=''}={}){
   const resolvedResolution=resolution||(selected?.resolution||'');
   const hasProfile=!!(resolvedRange&&resolvedResolution);
   const examples=hasProfile?AOE_CATALOG.filter(e=>profileMatches(e,resolvedRange,resolvedResolution)):[]; 
-  const firmExamples=examples.filter(e=>e.firm===firm);
+  const sameKnown=knownUsable&&hasProfile&&profileMatches(known,resolvedRange,resolvedResolution);
+  const sameText=(a,b)=>String(a??'').trim().toLocaleUpperCase('tr-TR')===String(b??'').trim().toLocaleUpperCase('tr-TR');
+  // A different make/model may have a different accuracy class despite matching
+  // capacity and resolution. For identified devices, use compatible examples.
+  const identityMatches=e=>!sameKnown||
+    ((!known.manufacturer||sameText(e.manufacturer,known.manufacturer))&&
+     (!known.model||known.model==='-'||sameText(e.model,known.model)));
+  const firmExamples=examples.filter(e=>e.firm===firm&&identityMatches(e));
   // Never reuse a tolerance from a different load or a different company.
   const toleranceFor=point=>{
     if(point===null)return '';
@@ -92,7 +99,6 @@ export function suggestAoe(device,firm,{range='',resolution=''}={}){
     const limits=new Set(firmExamples.flatMap(e=>e.points.filter(([n])=>n===point).map(([,t])=>t)));
     return limits.size===1?[...limits][0]:'';
   };
-  const sameKnown=knownUsable&&hasProfile&&profileMatches(known,resolvedRange,resolvedResolution);
   const suggestedModel=sameKnown?known.model:unanimous(examples,'model');
   const suggestedManufacturer=sameKnown?known.manufacturer:unanimous(examples,'manufacturer');
   return {
@@ -102,7 +108,6 @@ export function suggestAoe(device,firm,{range='',resolution=''}={}){
     tolerance1:toleranceFor(points[0]),tolerance2:toleranceFor(points[1]),
     source:sameKnown?'device':photoProfile?'table':pairProfile?'certificate':hasProfile?'explicit':'unknown',
     asset:sameKnown?known.asset:'',
-    exampleAssets:(sameKnown?[known]:examples).map(e=>e.asset),
     conflict:!!(known&&!knownUsable),
     referenceSuggested:!!AOE_REFERENCE_SETS[firm]
   };

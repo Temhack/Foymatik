@@ -6,7 +6,7 @@ export const AOE_REFERENCE_SETS={
   Kerman:'M1 SINIFI KÜTLE SETİ — BAYKON\nSeri No: 9015\nSertifika No: 905807\nİzlenebilirlik: AB-0017-K',
   Metroloji:'M1 KÜTLE SETİ — BAYKON\nSeri No: 4086..4102\nSertifika No: 24-15209\nİzlenebilirlik: AB-0093-K\n\nM1 KÜTLE SETİ — BAYKON\nSeri No: 1258 - 1259\nSertifika No: 24-15211\nİzlenebilirlik: AB-0093-K'
 };
-// asset, firm, manufacturer, model, capacity in grams, resolution, [reference, tolerance] × 2.
+// asset, firm, manufacturer, model, capacity in grams, resolution, verified [reference, tolerance] pairs.
 const entries=[
  ['AOE051','Metroloji','Cas','',1000000,'200',[100000,'200'],[700000,'600']],
  ['ESB-AOE15','Metroloji','Cas','SWI',10000,'2',[100,'2'],[5000,'4']],
@@ -30,8 +30,91 @@ const entries=[
  // Earlier consistent certificates, already supplied by the user.
  ['ADB-AOE29','Kerman','Cas','SWII',6000,'1 / 2',[100,'1'],[3000,'2']],
  ['ESB-AOE30','Metroloji','Cas','SWII',15000,'2 / 5',[500,'2'],[7500,'10']],
- ['IST-AOE12','Kerman','Radwag','WLC 2.X2',2000,'0,01',[5,'0,1'],[1000,'0,2']]
+ ['IST-AOE12','Kerman','Radwag','WLC 2.X2',2000,'0,01',[5,'0,1'],[1000,'0,2']],
+ // Additional verification certificates; inconsistent measurement-point labels are excluded.
+ ["AOE150","Kerman","DİKOMSAN","",1000000,"500",[100000,"500"]],
+ ["SAW2-AOE58","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["SAW2-AOE26","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["SAW2-AOE62","Metroloji","Cas","SWII",3000,"0,5 / 1",[10,"1"],[1500,"2"]],
+ ["SAW2-AOE25","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["SAW2-AOE59","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["SAW2-AOE51","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["SAW2-AOE53","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["SAW2-AOE52","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["SAW2-AOE34","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["SAW2-AOE54","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["SAW2-AOE49","Metroloji","Cas","SWII",15000,"2 / 5",[500,"2"],[7500,"10"]],
+ ["ESB-AOE35","Metroloji","Cas","SWII",3000,"0,5 / 1",[10,"1"],[1500,"2"]],
+ ["ESB-AOE34","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["ESB-AOE33","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["ESB-AOE32","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["ESB-AOE31","Metroloji","Cas","SWII",3000,"0,5 / 1",[10,"1"],[1500,"2"]],
+ ["ESB-AOE29","Metroloji","Cas","SWII",30000,"5 / 10",[1000,"5"],[15000,"15"]],
+ ["ESB-AOE27","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["ESB-AOE23","Metroloji","Hisar","Nida",150000,"50",[10000,"50"],[75000,"100"]],
+ ["ESB-AOE22","Metroloji","Baster","BA300",150000,"50",[10000,"50"],[75000,"100"]],
+ ["ESB-AOE21","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["ADB-AOE31","Kerman","Cas","DBI",150000,"50",[10000,"50"],[75000,"100"]],
+ ["ADB-AOE30","Kerman","Cas","DBI",150000,"50",[10000,"50"],[75000,"100"]],
+ ["ADB-AOE28","Kerman","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"2"]],
+ ["ADB-AOE27","Kerman","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"2"]],
+ ["ADB-AOE26","Kerman","Cas","SWII",15000,"2 / 5",[500,"5"],[7500,"10"]],
+ ["ADB-AOE25","Kerman","Cas","SWII",15000,"2 / 5",[500,"5"],[7500,"10"]],
+ ["ADB-AOE24","Kerman","CAS","SWII",30000,"5 / 10",[15000,"15"]],
+ ["ADB-AOE23","Kerman","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"2"]],
+ ["ADB-AOE21","Kerman","Cas","DBI",150000,"50"],
+ ["ADB-AOE22","Kerman","Cas","DBI",150000,"50",[10000,"50"],[75000,"100"]],
+ ["ADB-AOE20","Kerman","CAS","SWII",30000,"5 / 10"],
+ ["ADB-AOE19","Kerman","Cas","DBI",150000,"50",[10000,"50"],[150000,"100"]],
+ ["ADB-AOE18","Kerman","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"2"]],
+ ["ADB-AOE17","Kerman","CAS","SWI",10000,"2",[100,"2"],[5000,"4"]],
+ ["ADB-AOE16","Kerman","CAS","SWII",30000,"5 / 10",[1000,"5"],[15000,"15"]],
+ ["ADB-AOE15","Kerman","CAS","SWII",30000,"5 / 10",[1000,"5"],[15000,"15"]],
+ ["ADB-AOE14","Kerman","CAS","SWII",30000,"5 / 10",[1000,"5"],[15000,"15"]],
+ ["ADB-AOE11","Kerman","CAS","SWII",30000,"5 / 10",[1000,"5"],[15000,"15"]],
+ ["IST-AOE65","Kerman","Cas","SWII",30000,"5 / 10",[1000,"5"],[15000,"15"]],
+ ["IST-AOE040","Kerman","Cas","SWII",30000,"5 / 10",[1000,"5"],[15000,"15"]],
+ ["IST-AOE66","Kerman","Cas","SWII",30000,"5 / 10",[1000,"5"],[15000,"15"]],
+ ["IST-AOE46","Kerman","Cas","SWII",30000,"5 / 10",[1000,"5"],[15000,"15"]],
+ ["IST-AOE62","Kerman","Cas","SWII",15000,"2 / 5",[500,"5"],[7500,"10"]],
+ ["IST-AOE60","Kerman","Cas","SWII",15000,"2 / 5",[500,"5"],[7500,"10"]],
+ ["IST-AOE090","Kerman","Cas","SWII",15000,"2 / 5",[500,"5"],[7500,"10"]],
+ ["IST-AOE87","Kerman","","",150000,"50",[10000,"50"],[75000,"100"]],
+ ["SAW2-AOE30","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["SAW2-AOE35","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]],
+ ["SAW2-AOE57","Metroloji","Cas","SWII",6000,"1 / 2",[100,"1"],[3000,"3"]]
 ];
 export const AOE_CATALOG=entries.map(([asset,firm,manufacturer,model,capacity,resolution,...points])=>({asset,firm,manufacturer,model,capacity,resolution:resolution.replace(/\s*\/\s*/g,' / ')+' g',points,reference:AOE_REFERENCE_SETS[firm]}));
 export const aoeAssetKey=value=>normalizedAsset(value).replace(/\s+/g,'').replace(/(AOE)[-_]?0*(\d+)$/,'$1$2');
-export const catalogDevice=asset=>AOE_CATALOG.find(e=>aoeAssetKey(e.asset)===aoeAssetKey(asset))||null;
+// Calibration certificates contribute ONLY device specifications, not uncertainty,
+ // acceptance tolerances, reference certificate IDs or past measurements.
+const calibrationSpecs=[
+ ["ESB-AOE10","CAS","AD",5000,"0,5"],
+ ["ESB-AOE28","CAS","SWII",6000,"1"],
+ ["ESB-AOE26","DİKOMSAN","HCT-EL",150000,"50"],
+ ["IST-AOE094","CAS","DBI",150000,"50"],
+ ["ML-AOE02","EXCELL","",10000,"2"],
+ ["IST-AOE02","","CWS",1000000,"200"],
+ ["IST-AOE083","Cas","DBI",150000,"50"],
+ ["IST-AOE10","CI-201A","",1000000,"200"],
+ ["IST-AOE01","DENSİ","CWS",1000000,"200"],
+ ["AYT-AOE39","DİKOMSAN","",6000,"1"],
+ ["AYT-AOE38","DİKOMSAN","",6000,"1"],
+ ["AYT-AOE47","DİKOMSAN","",30000,"5"],
+ ["AYT-AOE37","DİKOMSAN","",6000,"1"],
+ ["AYT-AOE36","DİKOMSAN","",6000,"1"],
+ ["AYT-AOE35","DİKOMSAN","",6000,"1"],
+ ["AYT-AOE34","DİKOMSAN","",6000,"1"],
+ ["AYT-AOE33","DİKOMSAN","",6000,"1"],
+ ["AYT-AOE32","DİKOMSAN","",6000,"1"],
+ ["AYT-AOE46","DİKOMSAN","",30000,"5"],
+ ["AYT-AOE45","DİKOMSAN","",30000,"5"],
+ ["AOE120","CAS","SWII",15000,"2"],
+ ["ESB-AOE25","CAS","DBI",1000000,"200"],
+ ["ESB-AOE24","CAS","DBI",150000,"50"],
+ ["ESB-AOE19","CAS","SWI",10000,"2"],
+ ["ESB-AOE14","CAS","SWII",10000,"2"]
+];
+export const AOE_CALIBRATION_SPECS=calibrationSpecs.map(([asset,manufacturer,model,capacity,resolution])=>({asset,firm:'',manufacturer,model,capacity,resolution:resolution+' g',points:[],reference:''}));
+export const catalogDevice=asset=>[...AOE_CATALOG,...AOE_CALIBRATION_SPECS].find(e=>aoeAssetKey(e.asset)===aoeAssetKey(asset))||null;
+

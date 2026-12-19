@@ -17,7 +17,7 @@ import './appearance.css';
 import './workflow.css';
 import './premium.css';
 
-const APP_VERSION='v0.16.2';
+const APP_VERSION='v0.16.3';
 const KEY='foymatik_records_v1';
 const TYPES={
   two:{label:'2’li Föy',name:'2’li ölçüm föyü',cols:3,rows:2,icon:Layers2,description:'Üç cihaz yan yana, standart ölçüm girişleri'},
@@ -364,7 +364,7 @@ function App(){
    <div className="info-card-head"><Settings2 size={19}/><h3>Sertifika · Özel JSON Ayarları</h3></div>
    <ul>
     <li><b>İlk kurulum:</b> <b>Özel sertifika ayarları / imza ve kaşe</b> kısmından güncel <code>Foymatik-imza-kase-ozel-ayar.json</code> dosyasını seç. Dosyayı bir kez yüklemen yeterli; yeni sürümü geldiğinde tekrar içe aktar.</li>
-    <li><b>Hazır şablonlar:</b> JSON dosyası müşteri ve adres, bilinen cihaz kodlarına göre bulunduğu yer, imalatçı/model, ölçüm aralığı, çözünürlük, prosedür, doğrulama metodu ve referans cihaz bilgilerini içerir. Firma ve cihaz türüne göre önerilen bilgiler otomatik gelir. AOE için iki referans noktası ölçüm paketleri tablosunda tek eşleşme verirse kapasite ve çözünürlük cihaz bazında otomatik gelir. Belirsiz eşleşmede doğru paketi seç veya elle düzenle. Model, imalatçı, referans kütle ve toleransı gerçek cihaz ve ölçüme göre gir.</li>
+    <li><b>Hazır şablonlar:</b> JSON dosyası müşteri ve adres, bilinen cihaz kodlarına göre bulunduğu yer, imalatçı/model, ölçüm aralığı, çözünürlük, prosedür, doğrulama metodu ve referans cihaz bilgilerini içerir. Firma ve cihaz türüne göre önerilen bilgiler otomatik gelir. AOE için önce varlık kodundan, ardından girilen referans noktalarından cihaz bilgileri otomatik eşleştirilir. Geçmiş doğrulama belgelerindeki firma ve yük ile uyumlu toleranslar önerilir. Belirsiz alanlar boş kalır; cihaz bilgilerini ve toleransları kontrol edip elle düzenleyebilirsin.</li>
     <li><b>Özel bilgiler:</b> İmza ve kaşe profilleri ile şablon bilgileri yalnızca kullandığın tarayıcıda saklanır; sunucuya veya GitHub'a yüklenmez. Başka tarayıcıya geçersen dosyayı tekrar içe aktar.</li>
     <li><b>Gizlilik:</b> Özel JSON dosyanı paylaşma. <b>Özel ayarları sil</b> düğmesi bu tarayıcıdaki özel bilgileri kaldırır; föy kayıtlarını silmez.</li>
    </ul>
