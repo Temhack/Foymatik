@@ -102,7 +102,7 @@ test('location dropdown options are independent of JSON, prefix matching and fre
  assert.equal(val(certificateFor(record,d,{...options,batch:{location:'Custom'},deviceOverride:{location:''}}),'Kullanım yeri'),'');
  assert.equal(val(certificateFor(record,d,{...options,deviceOverride:{location:'Özel depo'}}),'Kullanım yeri'),'Özel depo');
  assert.equal(val(certificateFor(record,{...d,asset:'UNKNOWN-MT1'},{...options}),'Kullanım yeri'),'');
- assert.equal(resolveCertificateLocation(d,{batch:{location:''}}),'');
+ assert.equal(resolveCertificateLocation(d,{batch:{location:''}}),CERTIFICATE_LOCATIONS.find(v=>v.code==='IST').address);
 });
 test('AOE automatically uses first two gram measurements, independent point tolerances and TD',()=>{
  const scale={...d,asset:'adb-aoe29',measurements:[{ref:'100',reading:'101'},{ref:'3000',reading:'2995'}]};
@@ -136,4 +136,21 @@ test('AOE private profiles and saved template settings work without changing MT/
  assert.equal(matchingArtwork(profiles,'Metroloji','MT')[0].id,'metro');
  const custom=validateCertificateDefaults({templates:{'Kerman-AOE':{model:'Custom',tolerance1:'1',tolerance2:'4'}}});
  assert.equal(templateFor('Kerman','AOE',custom).model,'Custom');assert.equal(templateFor('Kerman','AOE',custom).tolerance2,'4');
+});
+
+test('mixed device locations need no shared address for signing metadata',()=>{
+ const group={manufacturer:'CAS',model:'SWII',range:'6000',resolution:'1/2',tolerance1:'1',tolerance2:'2',reference:'Test M1 set'};
+ const measures=[{ref:'100',reading:'100'},{ref:'3000',reading:'3000'}];
+ for(const firm of ['Kerman','Metroloji']){
+  const opts={...options,firm,batch:{location:'   '},groups:{AOE:group}};
+  const certs=['AOE060','SAW2-AOE128','IST-AOE49'].map(asset=>certificateFor(record,{...d,asset,measurements:measures},opts));
+  assert.deepEqual(certs.map(c=>val(c,'Kullanım yeri')),['',CERTIFICATE_LOCATIONS[0].address,CERTIFICATE_LOCATIONS[2].address]);
+  assert.ok(certs.every(c=>c.metadataComplete&&!c.invalid&&!c.missing&&!c.toleranceMissing));
+  assert.deepEqual(certs.map(c=>c.locationMissing),[true,false,false]);
+  const own=certificateFor(record,{...d,asset:'AOE060',measurements:measures},{...opts,deviceOverride:{location:'Atatürk Havalimanı'}});
+  assert.equal(val(own,'Kullanım yeri'),'Atatürk Havalimanı');assert.equal(own.metadataComplete,true);
+  const incomplete=certificateFor(record,{...d,asset:'AOE060',measurements:measures},{...opts,deviceOverride:{manufacturer:''}});
+  assert.equal(incomplete.metadataComplete,false);assert.ok(incomplete.metadataMissing.includes('İmalatçı'));
+  assert.ok(!incomplete.metadataMissing.includes('Bulunduğu yer'));
+ }
 });

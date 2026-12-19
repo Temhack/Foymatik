@@ -93,6 +93,14 @@ export function certificateFor(record,device,options){
   const procedure=choose('procedure'),method=choose('method');
   const date=valueOr(device.date,record.date);
   const environment=environmentFor(options.environment);
+  // Konum ortak olmak zorunda değil. Eşleşmeyen konum PDF'de boş kalabilir.
+  // Gerçek ölçümler ve diğer teknik bilgiler için mevcut imza kontrolü korunur.
+  const metadataMissing=[
+    ['Cihazın sahibi / adresi',customer],['İmalatçı',manufacturer],['Model',model],
+    ['Ölçüm aralığı',range],['Çözünürlük',resolution],['Referans cihaz',reference],
+    ['Prosedür',procedure],['Doğrulama metodu',method]
+  ].filter(([,v])=>!has(v)).map(([label])=>label);
+  if(!environment.every(e=>e.valid&&has(e.uncertainty)))metadataMissing.push('Çevre şartları');
   const fields=[
    ['Varlık no',device.asset],['Cihaz grubu',category],['Cihaz',aoe?'Terazi':'Göstergeli Sıcaklık Ölçer'],
    ['Müşteri / birim',customer],['Ölçüm tarihi',dateText(date)],['Ölçümü yapan',valueOr(device.operator,record.operator)],
@@ -103,7 +111,7 @@ export function certificateFor(record,device,options){
    asset:str(device.asset).trim(),firm:options.firm,category,procedure:'Doğrulama',unit,
    source:str(record.title),fields,sections:[{title:aoe?'Terazi göstergesi':'Termometre göstergesi',headers:['Ölçüm bölgesi',...['Referans','Gösterge','Sapma','Tolerans'].map(v=>v+' ('+unit+')')],rows:results}],
    missing,invalid,measured,toleranceMissing,invalidTolerance,aoeExtra,method,procedureText:procedure,environment,deviceType:choose('deviceType'),
-   emissivity:dual?choose('emissivity'):'',distance:dual?choose('distance'):'',receiptDate:dateText(batch.receiptDate||(options.firm==='Kerman'?date:'')),metadataComplete:!!(customer&&place&&manufacturer&&model&&range&&resolution&&reference&&procedure&&method&&environment.every(e=>e.valid&&has(e.uncertainty))),
+   emissivity:dual?choose('emissivity'):'',distance:dual?choose('distance'):'',receiptDate:dateText(batch.receiptDate||(options.firm==='Kerman'?date:'')),metadataComplete:metadataMissing.length===0,metadataMissing,locationMissing:!has(place),
    notes:[...(has(record.notes)?[['Genel not',str(record.notes)]]:[]),...(has(device.notes)?[['Cihaz açıklaması',str(device.notes)]]:[])],
   };
 }

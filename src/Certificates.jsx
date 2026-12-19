@@ -69,7 +69,9 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
   const baseCerts=useMemo(()=>configured?devices.filter(d=>selected.includes(d.id)).map(d=>({id:d.id,cert:certificateFor(record,d,{firm,tolerance,defaults,batch,groups,environment,deviceOverride:deviceOverrides[d.id]})})):[],[configured,devices,selected,record,firm,tolerance,defaults,batch,groups,environment,deviceOverrides]);
   const warningCount=baseCerts.filter(c=>c.cert.missing||c.cert.invalid||c.cert.toleranceMissing).length;
   const tdCount=baseCerts.filter(c=>certificateHasTD(c.cert)).length;
-  const incompleteMetadata=baseCerts.filter(c=>!c.cert.metadataComplete).length;
+  const incompleteCerts=baseCerts.filter(c=>!c.cert.metadataComplete);
+  const incompleteMetadata=incompleteCerts.length;
+  const missingLocations=baseCerts.filter(c=>c.cert.locationMissing).length;
   const allProfiles=kinds.length>0&&kinds.every(kind=>!!selectedProfiles[kind]);
   const eligible=!!(allProfiles&&issueDate&&baseCerts.length&&!warningCount&&!incompleteMetadata);
   const signed=confirmed&&eligible;
@@ -137,7 +139,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
           <h2><FileText size={20}/> Toplu sertifika bilgileri</h2>
           <div className="cert-subfields">
             <label className="field"><span>Cihazın sahibi / adresi</span><textarea rows={3} disabled={busy} value={batch.customer??(record.customer||defaults.customer||'')} onChange={e=>setBatchValue('customer',e.target.value)}/></label>
-            <CertificateLocationPicker label="Bulunduğu yer (ortak)" disabled={busy} value={batch.location??commonAutoPlace} placeholder="Koddan otomatik / listeden seç veya yaz" onChange={v=>setBatchValue('location',v)} onAuto={clearBatchLocation}/>
+            <CertificateLocationPicker label="Bulunduğu yer (ortak · isteğe bağlı)" disabled={busy} value={batch.location??commonAutoPlace} placeholder="Boş bırak: her cihaz kendi konumunu kullansın" onChange={v=>setBatchValue('location',v)} onAuto={clearBatchLocation}/>
             <label className="field"><span>Laboratuvara kabul tarihi (isteğe bağlı)</span><input type="date" disabled={busy} value={batch.receiptDate||''} onChange={e=>setBatchValue('receiptDate',e.target.value)}/></label>
           </div>
           {kinds.map(kind=>{
@@ -172,7 +174,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
                 <CertificateLocationPicker label="Bulunduğu yer" value={deviceOverrides[d.id]?.location??getField(cert,'Kullanım yeri')} disabled={busy} onChange={v=>setDeviceValue(d.id,'location',v)} onAuto={()=>clearDeviceLocation(d.id)}/>
                 {[['manufacturer','İmalatçı','Marka'],['model','Model','Model'],['range','Ölçüm aralığı','Çalışma aralığı'],['resolution','Çözünürlük','Çözünürlük'],['reference','Referans cihaz','Referans']].map(([k,label,field])=><label className="field" key={k}><span>{label}{cert.category==='AOE'&&['range','resolution'].includes(k)?' (g)':''}</span>{k==='reference'&&cert.category==='AOE'?<textarea rows={5} placeholder={referencePlaceholder} disabled={busy} value={deviceOverrides[d.id]?.[k]??getField(cert,field)} onChange={e=>setDeviceValue(d.id,k,e.target.value)}/>:<input disabled={busy} value={deviceOverrides[d.id]?.[k]??getField(cert,field)} onChange={e=>setDeviceValue(d.id,k,e.target.value)}/>}</label>)}
                 {cert.category==='AOE'&&AOE_TOLERANCE_FIELDS.map(([k,label],i)=><label className="field" key={k}><span>{label} · Ref: {cert.sections[0].rows[i][1]} g</span><input inputMode="decimal" disabled={busy} value={deviceOverrides[d.id]?.[k]??(cert.sections[0].rows[i][4]==='—'?'':cert.sections[0].rows[i][4].replace(/^±/,''))} onChange={e=>setDeviceValue(d.id,k,e.target.value)}/></label>)}
-              </div>{cert.aoeExtra&&<p className="cert-error">AOE için 2’li föy kullan. Fazladan ölçüm satırları sertifikaya alınmaz.</p>}</details>}
+              </div>{!cert.metadataComplete&&<p className="cert-muted">Eksik: {cert.metadataMissing.join(', ')}</p>}{cert.aoeExtra&&<p className="cert-error">AOE için 2’li föy kullan. Fazladan ölçüm satırları sertifikaya alınmaz.</p>}</details>}
 
             </div>
           })}</div>}
@@ -187,7 +189,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
             </div>;
           })}
           <div className="cert-subfields"><label className="field"><span>Yayımlandığı tarih</span><input type="date" aria-label="Yayımlandığı tarih" value={issueDate} onChange={e=>setIssueDate(e.target.value)} disabled={busy}/></label></div>
-          {allProfiles&&<><label className="cert-confirm"><input type="checkbox" checked={confirmed} disabled={busy||!eligible} onChange={e=>setConfirmed(e.target.checked)}/><span>Seçili belgelerin ölçüm, çevre şartları, cihaz ve şablon bilgilerini kontrol ettim; bu imza ve kaşeleri bu grupta kullanmaya yetkim var.</span></label>{!eligible&&<p className="cert-muted">İmza için ölçümleri, toleransları, çevre şartlarını, cihaz ve referans bilgilerini ve yayımlanma tarihini tamamla.</p>}</>}
+          {allProfiles&&<><label className="cert-confirm"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/><span>Seçili belgelerin ölçüm, çevre şartları, cihaz ve şablon bilgilerini kontrol ettim; bu imza ve kaşeleri bu grupta kullanmaya yetkim var.</span></label>{!eligible&&<p className="cert-muted">Yetki kutusunu işaretleyebilirsin. İmzalı PDF için {!issueDate?'yayımlanma tarihini ve ':''}varsa eksik ölçüm, tolerans ve teknik bilgileri tamamla. Ortak konum zorunlu değildir.{confirmed?' Taslak almak için yetki kutusunun işaretini kaldır.':''}</p>}</>}
           <div className="cert-note"><AlertCircle size={17}/><span>{signed?'Yetkili kullanıcı onayıyla şablondaki imza ve kaşe görselleri uygulanacak.':'Onaysız doğrulama taslağı hazırlanır. Eksik bilgiler varsayılmaz.'}</span></div>
         </div>}
       </div>
@@ -196,7 +198,8 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
         <p className="cert-muted">{configured?`${firm} · ${categoryLabel} · ${signed?'İmzalı görsel':'Taslak'}`:'Firma ve föy seç.'}</p>
         {warningCount>0&&<div className="cert-note"><AlertCircle size={17}/><span>{warningCount} cihazda eksik veya geçersiz ölçüm/tolerans var.</span></div>}
         {tdCount>0&&<div className="cert-note"><AlertCircle size={17}/><span>{tdCount} cihaz tolerans dışı. PDF adlarına -TD eklenir; sınırı aşan sapma hücreleri kırmızı olur.</span></div>}
-        {incompleteMetadata>0&&<div className="cert-note"><AlertCircle size={17}/><span>{incompleteMetadata} cihazda teknik bilgi veya çevre şartları eksik. İmzasız taslak alabilirsin.</span></div>}
+        {incompleteMetadata>0&&<div className="cert-note"><AlertCircle size={17}/><div><span>{incompleteMetadata} cihazda teknik bilgi veya çevre şartları eksik.</span><details><summary>Eksik alanları göster</summary><ul>{incompleteCerts.map(({id,cert})=><li key={id}><b>{cert.asset}</b>: {cert.metadataMissing.join(', ')}</li>)}</ul></details></div></div>}
+        {missingLocations>0&&<p className="cert-muted">{missingLocations} cihazın konumu boş; PDF'de boş kalır. Bu durum imza yetkisini engellemez.</p>}
         <button type="button" className="secondary" disabled={!available} onClick={()=>setShowPreview(v=>!v)}><Eye size={17}/>{showPreview?'Önizlemeyi kapat':'Sertifikaları önizle'}</button>
         <button type="button" className="primary" disabled={!available} onClick={()=>generate('pdf')}><Download size={17}/>{busy?'Hazırlanıyor…':chosen.length===1?'PDF oluştur':'Birleşik PDF oluştur'}</button>
         <button type="button" className="secondary" disabled={!available} onClick={()=>generate('zip')}><Package size={17}/> Ayrı PDF’ler (ZIP)</button>

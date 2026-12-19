@@ -22,6 +22,8 @@ export function locationFor(asset,legacy={}){
 export function resolveCertificateLocation(device,options={}){
   const {batch={},deviceOverride={},defaults={}}=options;
   if(Object.hasOwn(deviceOverride,'location'))return cleanLocation(deviceOverride.location);
-  if(Object.hasOwn(batch,'location'))return cleanLocation(batch.location);
+  // Boş ortak alan, her cihazın kendi kayıtlı/otomatik konumunu kullanır.
+  const common=cleanLocation(batch.location);
+  if(common)return common;
   return cleanLocation(device.location)||locationFor(device.asset,defaults.locations);
 }
