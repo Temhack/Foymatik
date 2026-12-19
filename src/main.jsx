@@ -14,7 +14,7 @@ import './appearance.css';
 import './workflow.css';
 import './premium.css';
 
-const APP_VERSION='v0.13.1';
+const APP_VERSION='v0.13.2';
 const KEY='foymatik_records_v1';
 const TYPES={
   two:{label:'2’li Föy',name:'2’li ölçüm föyü',cols:3,rows:2,icon:Layers2,description:'Üç cihaz yan yana, standart ölçüm girişleri'},
@@ -354,6 +354,7 @@ function App(){
     <li><b>Toplu düzenleme:</b> Firma ve cihaz türüne ait şablon bilgilerini <b>Toplu sertifika bilgileri</b> bölümünden kontrol edip değiştirebilirsin. Kayıtlı cihaz bilgileri, grup için açıkça değişiklik yapılmadığında önerilere önceliklidir.</li>
     <li><b>Tek cihazda değişiklik:</b> Cihaz listesindeki <b>Cihaza özel bilgileri düzenle</b> bölümünden model, ölçüm aralığı, çözünürlük, yer ve referans cihaz gibi alanları ayrı ayarlayabilirsin. Seri numarası bütün sertifikalarda boş bırakılır; tanım numarası cihaz kodudur.</li>
     <li><b>Çevre şartları:</b> Güncel JSON ile Excel şablonlarındaki sıcaklık başlangıç/bitiş <code>21,3 / 21,6 °C</code>, nem <code>%47,4 / %49,6</code> ve belirsizlikler gelir. Ortalamalar otomatik hesaplanır. Yeni ölçüm için bu değerleri kontrol et, gerekiyorsa değiştir.</li>
+    <li><b>PDF düzeni:</b> Kerman üç sayfa, Metroloji iki sayfa; örnek A4 yerleşimi ve vektörel metin/çizgiler kullanılır.</li>
     <li><b>Ölçüm sonuçları:</b> Sapma gösterge eksi referans olarak hesaplanır. MT ve DT için varsayılan tolerans <code>±2 °C</code> olup değiştirilebilir. Eksik veya geçersiz ölçümlerin uyarılarını kontrol et.</li>
    </ul>
   </div>

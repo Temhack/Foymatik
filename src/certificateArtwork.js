@@ -52,7 +52,7 @@ const safeText=(v,n=1600)=>typeof v==='string'?v.trim().slice(0,n):'';
 export function validateCertificateDefaults(value){
   const result={customer:safeText(value?.customer),locations:{},templates:{},alternatives:{},environment:{},environmentSource:safeText(value?.environmentSource,200)};
   for(const k of ['tempStart','tempEnd','tempUncertainty','humidityStart','humidityEnd','humidityUncertainty'])if(safeText(value?.environment?.[k],40))result.environment[k]=safeText(value.environment[k],40);
-  const tpl=t=>Object.fromEntries(['source','manufacturer','model','range','resolution','procedure','method','reference','emissivity','distance'].map(k=>[k,safeText(t?.[k])]));
+  const tpl=t=>Object.fromEntries(['source','manufacturer','model','deviceType','range','resolution','procedure','method','reference','emissivity','distance'].map(k=>[k,safeText(t?.[k])]));
   for(const [k,v] of Object.entries(value?.locations||{}).slice(0,100)){
     if(/^[A-Z0-9-]{1,40}$/.test(k)&&safeText(v))result.locations[k]=safeText(v);
   }

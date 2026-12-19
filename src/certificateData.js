@@ -96,7 +96,7 @@ export function certificateFor(record,device,options){
   return {
    asset:str(device.asset).trim(),firm:options.firm,category,procedure:'Doğrulama',unit:'°C',
    source:str(record.title),fields,sections:[{title:'Termometre göstergesi',headers:['Ölçüm bölgesi','Referans (°C)','Gösterge (°C)','Sapma (°C)','Tolerans (°C)'],rows:results}],
-   missing,invalid,measured,toleranceMissing,method,procedureText:procedure,environment,
+   missing,invalid,measured,toleranceMissing,method,procedureText:procedure,environment,deviceType:choose('deviceType'),
    emissivity:dual?choose('emissivity'):'',distance:dual?choose('distance'):'',nextDate:options.nextYear?dateNextYear(date):'',receiptDate:dateText(batch.receiptDate||(options.firm==='Kerman'?date:'')),metadataComplete:!!(customer&&place&&manufacturer&&model&&range&&resolution&&reference&&procedure&&method&&environment.every(e=>e.valid&&has(e.uncertainty))),
    notes:[...(has(record.notes)?[['Genel not',str(record.notes)]]:[]),...(has(device.notes)?[['Cihaz açıklaması',str(device.notes)]]:[])],
   };
