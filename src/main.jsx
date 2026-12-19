@@ -1,7 +1,9 @@
 import React, {useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {m as motion,LazyMotion,domAnimation,MotionConfig,useReducedMotion} from 'motion/react';
-import {makeExportFiles,renderFoyPages,computeFoyLayout} from './foyExport.js';
+import {makeExportFiles,renderFoyPreview} from './foyExport.js';
+import FoyValueOverlay from './FoyValueOverlay.jsx';
+import {applyPreviewValue} from './foyPreviewFields.js';
 import ExcelJS from 'exceljs';
 import Certificates from './Certificates.jsx';
 const PdfEditor=React.lazy(()=>import('./PdfEditor.jsx'));
@@ -15,7 +17,7 @@ import './appearance.css';
 import './workflow.css';
 import './premium.css';
 
-const APP_VERSION='v0.16.0';
+const APP_VERSION='v0.16.1';
 const KEY='foymatik_records_v1';
 const TYPES={
   two:{label:'2’li Föy',name:'2’li ölçüm föyü',cols:3,rows:2,icon:Layers2,description:'Üç cihaz yan yana, standart ölçüm girişleri'},
@@ -34,13 +36,19 @@ const safeName=s=>String(s||'foy').replace(/[^a-zA-Z0-9çğıöşüÇĞİÖŞÜ_
 const dateText=s=>s?s.split('-').reverse().join('.'):'';
 const labelOf=(o,k)=>o?.[k]||'';
 
-function Sheet({record,previewRef,editBoxes=false,onUpdateBoxSizes}){
+function Sheet({record,previewRef,editBoxes=false,editValues=false,onUpdateBoxSizes,onUpdateValue}){
  const [selectedIds,setSelectedIds]=useState([]);
  const [dragInfo,setDragInfo]=useState(null);
  const dragRef=useRef(null);
 
- const layout=React.useMemo(()=>computeFoyLayout(record),[record]);
- const images=React.useMemo(()=>renderFoyPages(record).map(c=>c.toDataURL('image/png')),[record]);
+ const {layout,images}=React.useMemo(()=>{
+  const preview=renderFoyPreview(record);
+  const images=preview.pages.map(({canvas,fields})=>{
+   try{return {src:canvas.toDataURL('image/png'),fields};}
+   finally{canvas.width=canvas.height=0;}
+  });
+  return {layout:preview.layout,images};
+ },[record]);
 
  useEffect(()=>{
   if(!editBoxes){
@@ -139,10 +147,11 @@ function Sheet({record,previewRef,editBoxes=false,onUpdateBoxSizes}){
  };
 
  return <div className="shared-sheet-preview" ref={previewRef} onClick={()=>{if(editBoxes)setSelectedIds([])}}>
-  {images.map((src,i)=>{
+  {images.map(({src,fields},i)=>{
    const pageLayout=layout.pages[i];
    return <div key={i} className={`sheet-page-wrap ${editBoxes?'is-editing':''}`}>
     <img className="shared-sheet-page" src={src} alt={`Föy sayfası ${i+1}`} draggable={false}/>
+    {editValues&&<FoyValueOverlay fields={fields} W={layout.W} H={layout.H} onUpdate={onUpdateValue}/>}
     {editBoxes && pageLayout && !pageLayout.isScale && <div className="box-edit-overlay">
      {pageLayout.boxes.map(b=>{
       const isSelected=selectedIds.includes(b.deviceId);
@@ -204,12 +213,12 @@ function App(){
  useEffect(()=>{if(!splash)return;const timer=setTimeout(()=>setSplash(false),800);return()=>clearTimeout(timer)},[splash]);
  useEffect(()=>{setGeneralOpen(!mobile)},[mobile]);
  const enter=(delay=0)=>({initial:reducedMotion?false:{opacity:0,y:8},animate:{opacity:1,y:0},transition:{duration:0.28,delay,ease:[0.22,1,0.36,1]}});
- const [records,setRecords]=useState(storageRead);const [active,setActive]=useState(null);const [screen,setScreen]=useState('home');const [pdfVisited,setPdfVisited]=useState(false);const [certRecordId,setCertRecordId]=useState('');const [tab,setTab]=useState(0);const [view,setView]=useState('edit');const [boxEditMode,setBoxEditMode]=useState(false);const [notice,setNotice]=useState('');const [busy,setBusy]=useState(false);const [readyFile,setReadyFile]=useState(null);const [selectedRow,setSelectedRow]=useState(0);const [seriesEnabled,setSeriesEnabled]=useState(false);const [seriesPrefix,setSeriesPrefix]=useState('IST-MT');const [seriesStart,setSeriesStart]=useState('11');const [seriesEnd,setSeriesEnd]=useState('20');const sheetRef=useRef(null);
+ const [records,setRecords]=useState(storageRead);const [active,setActive]=useState(null);const [screen,setScreen]=useState('home');const [pdfVisited,setPdfVisited]=useState(false);const [certRecordId,setCertRecordId]=useState('');const [tab,setTab]=useState(0);const [view,setView]=useState('edit');const [boxEditMode,setBoxEditMode]=useState(false);const [valueEditMode,setValueEditMode]=useState(false);const [notice,setNotice]=useState('');const [busy,setBusy]=useState(false);const [readyFile,setReadyFile]=useState(null);const [selectedRow,setSelectedRow]=useState(0);const [seriesEnabled,setSeriesEnabled]=useState(false);const [seriesPrefix,setSeriesPrefix]=useState('IST-MT');const [seriesStart,setSeriesStart]=useState('11');const [seriesEnd,setSeriesEnd]=useState('20');const sheetRef=useRef(null);
  useEffect(()=>()=>{if(readyFile?.url)URL.revokeObjectURL(readyFile.url)},[readyFile]);
  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(records))}catch{setNotice('Cihaz depolaması dolu; yedek almanız önerilir.')}},[records]);
  
  const current=records.find(r=>r.id===active);
- useEffect(()=>{window.scrollTo(0,0);setNotice('')},[screen,view]);
+ useEffect(()=>{window.scrollTo(0,0);setNotice('');if(screen!=='editor'||view!=='preview')setValueEditMode(false)},[screen,view]);
  useEffect(()=>{
    const strip=deviceTabsRef.current,button=strip?.querySelector('.active');
    if(!strip||!button)return;
@@ -240,9 +249,9 @@ function App(){
    if(Math.abs(dx)>=60&&Math.abs(dx)>Math.abs(dy)*1.5)goDevice(tab+(dx<0?1:-1),true);
  };
  const flash=msg=>{setNotice(msg);setTimeout(()=>setNotice(''),4000)};
- const open=(r,index=0)=>{setReadyFile(null);setRecords(v=>v.map(x=>x.id===r.id?{...x,lastOpened:Date.now()}:x));setActive(r.id);setTab(Math.max(0,Math.min(index,r.devices.length-1)));setView('edit');setBoxEditMode(false);setSeriesEnabled(false);setGeneralOpen(!mobile);setBulkOpen(false);setBulkDraft(emptyBulkDraft());setDeviceDetailsOpen(false);setScreen('editor')};
- const openCertificates=(id='')=>{setBoxEditMode(false);setReadyFile(null);setCertRecordId(id);setScreen('certificates')};
- const openPdfEditor=()=>{setBoxEditMode(false);setReadyFile(null);setPdfVisited(true);setScreen('pdf-editor')};
+ const open=(r,index=0)=>{setReadyFile(null);setRecords(v=>v.map(x=>x.id===r.id?{...x,lastOpened:Date.now()}:x));setActive(r.id);setTab(Math.max(0,Math.min(index,r.devices.length-1)));setView('edit');setBoxEditMode(false);setValueEditMode(false);setSeriesEnabled(false);setGeneralOpen(!mobile);setBulkOpen(false);setBulkDraft(emptyBulkDraft());setDeviceDetailsOpen(false);setScreen('editor')};
+ const openCertificates=(id='')=>{setBoxEditMode(false);setValueEditMode(false);setReadyFile(null);setCertRecordId(id);setScreen('certificates')};
+ const openPdfEditor=()=>{setBoxEditMode(false);setValueEditMode(false);setReadyFile(null);setPdfVisited(true);setScreen('pdf-editor')};
  const create=t=>{const r=fresh(t);setRecords(v=>[r,...v]);open(r)};
  const patch=p=>setRecords(v=>v.map(r=>r.id===active?{...r,...p,modified:Date.now()}:r));
  const devPatch=(i,p)=>{if(!current)return;const update={...p};if(Object.prototype.hasOwnProperty.call(update,'asset'))update.asset=String(update.asset||'').toUpperCase();patch({devices:current.devices.map((d,j)=>i===j?{...d,...update}:d)})};
@@ -306,7 +315,7 @@ function App(){
    setRecords(next);
  };
  const exportBackup=text=>showFile(new Blob([text],{type:'application/json'}),'Foymatik-yedek-'+today()+'.json','application/json');
- const openBackup=()=>{setReadyFile(null);setBoxEditMode(false);setScreen('backup')};
+ const openBackup=()=>{setReadyFile(null);setBoxEditMode(false);setValueEditMode(false);setScreen('backup')};
  const duplicate=()=>{const idMap={};const newDevices=current.devices.map(d=>{const nid=uid();idMap[d.id]=nid;return {...d,id:nid}});const newBoxSizes=current.boxSizes?Object.fromEntries(Object.entries(current.boxSizes).filter(([oldId])=>idMap[oldId]).map(([oldId,sz])=>[idMap[oldId],{...sz}])):undefined;const c={...current,id:uid(),title:current.title+' (kopya)',modified:Date.now(),devices:newDevices,...(newBoxSizes?{boxSizes:newBoxSizes}:{})};setRecords(v=>[c,...v]);open(c)};
  // iPhone'da boş sekme açmıyoruz. Hazır dosyaya kullanıcı ayrı bir dokunuşla erişiyor.
  const showFile=(blob,name,mime)=>{const url=URL.createObjectURL(blob);setReadyFile(prev=>{if(prev?.url)URL.revokeObjectURL(prev.url);return {url,name,mime}});flash('Dosya hazır. Aç / Kaydet bağlantısına dokun.');};
@@ -321,11 +330,19 @@ function App(){
  async function exportExcel(){if(!current)return;setBusy(true);try{const wb=new ExcelJS.Workbook();wb.creator='Föymatik';const ws=wb.addWorksheet('Kalibrasyon', {views:[{state:'frozen',ySplit:2}]});ws.columns=[{header:'Föy',key:'form',width:23},{header:'Tarih',key:'date',width:16},{header:'Varlık No',key:'asset',width:20},{header:'Referans',key:'refDevice',width:22},{header:current.operatorLabel||'Kal. Yapan',key:'operator',width:23},{header:'Test',key:'test',width:26},{header:'Sıra',key:'order',width:10},{header:'Referans / Yük',key:'reference',width:20},{header:'Gösterge Değeri',key:'reading',width:23},{header:'Ayar Sonrası',key:'after',width:20}];const push=(d,test,i,ref,reading,after='')=>ws.addRow({form:TYPES[current.type].label,date:dateText(d.date||current.date),asset:d.asset,refDevice:d.reference||current.reference,operator:d.operator||current.operator,test,order:i+1,reference:ref,reading,after});current.devices.forEach(d=>{if(current.type==='scale'){d.measurements.forEach((r,i)=>push(d,'Gösterge hatası',i,d.loads?.[i]||'',r.reading,d.adjusted?.[i]));d.repeat.forEach((val,i)=>push(d,'Tekrarlanabilirlik',i,d.repeatLoad||'',val));d.eccentric.forEach((val,i)=>push(d,'Merkez dışı',i,d.eccentricLoad||'',val))}else d.measurements.forEach((r,i)=>push(d,current.type==='laser'&&i>=2?'LAZER':'Ölçüm',i,r.ref,r.reading))});ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF213954'}};ws.autoFilter={from:'A1',to:'J1'};const buf=await wb.xlsx.writeBuffer();showFile(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),safeName(current.title)+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}catch(e){console.error(e);flash('Excel dosyası oluşturulamadı.')}finally{setBusy(false)}}
  const print=()=>exportPdf();
  const updateBoxSizes=nextSizes=>{patch({boxSizes:nextSizes})};
+ const updatePreviewValue=(field,value)=>{
+   setReadyFile(null);
+   setRecords(records=>records.map(r=>{
+     if(r.id!==active)return r;
+     const next=applyPreviewValue(r,field,value);
+     return next===r?r:{...next,modified:Date.now()};
+   }));
+ };
  const resetBoxSizes=()=>{patch({boxSizes:{}});flash('Kutu boyutları varsayılan ayarlara döndürüldü.')};
  const hasCustomBoxSizes=!!(current?.boxSizes && Object.keys(current.boxSizes).length>0);
  const device=current?.devices[Math.min(tab,(current?.devices.length||1)-1)];
- return <div className="app" data-screen={screen} data-view={view} data-keyboard={keyboardOpen?'open':'closed'}>{splash&&!reducedMotion&&<div className="startup-logo" aria-hidden="true"><div className="startup-logo-inner"><img src="/icons/foymatik-192.png" width="92" height="92" alt=""/><b>Föymatik</b></div></div>}<aside className="sidebar"><button type="button" className="brand brand-button" onClick={()=>{setBoxEditMode(false);setScreen('home')}} title="Yeni föy sayfasına git"><div className="brand-icon own-brand"><img src="/icons/foymatik-192.png" alt="" width="43" height="43"/></div><div><b>Föymatik</b><small>KALİBRASYON FÖY SİSTEMİ</small></div></button><nav aria-label="Ana menü"><button aria-current={screen==='home'?'page':undefined} className={screen==='home'?'selected':''} onClick={()=>setScreen('home')}><Home size={19}/> Ana ekran</button><button aria-current={screen==='records'||screen==='editor'||screen==='backup'?'page':undefined} className={screen==='records'||screen==='editor'||screen==='backup'?'selected':''} onClick={()=>setScreen('records')}><FolderOpen size={19}/> Kayıtlı föyler <span className="count">{records.length}</span></button><button aria-current={screen==='certificates'?'page':undefined} className={screen==='certificates'?'selected':''} onClick={()=>openCertificates()} title="Sertifika (Beta)" aria-label="Sertifika (Beta)"><FileCheck size={19}/> Sertifika (Beta)</button><button aria-current={screen==='pdf-editor'?'page':undefined} className={screen==='pdf-editor'?'selected':''} onClick={openPdfEditor} title="PDF Düzenleme (Beta)" aria-label="PDF Düzenleme (Beta)"><FilePenLine size={19}/><span className="pdf-nav-wide">PDF Düzenleme (Beta)</span><span className="pdf-nav-short">PDF Düzenle<br/>(Beta)</span></button></nav><div className="sidebar-bottom"><CheckCircle2 size={16}/> Veriler bu cihazda saklanır</div></aside>
- <main className="main"><div className="topbar"><span>Föymatik <ChevronRight size={14}/> <span className="breadcrumb-current">{screen==='home'?'Ana ekran':screen==='records'?'Kayıtlı föyler':screen==='backup'?'Yedekleme':screen==='info'?'Bilgi':screen==='certificates'?'Sertifika (Beta)':screen==='pdf-editor'?'PDF Düzenleme (Beta)':current?.title||'Föy'}</span></span><div className="topbar-right"><span className="save-pill"><CheckCircle2 size={15}/> {screen==='pdf-editor'?'PDF cihazda işlenir':'Otomatik kayıt açık'}</span><span className="version-pill">{APP_VERSION}</span><button type="button" className={`info-btn ${screen==='info'?'is-active':''}`} onClick={()=>{setBoxEditMode(false);setScreen(screen==='info'?'home':'info')}} title="Uygulama hakkında bilgi" aria-label="Bilgi sayfası"><Info size={16}/></button></div></div>
+ return <div className="app" data-screen={screen} data-view={view} data-keyboard={keyboardOpen?'open':'closed'}>{splash&&!reducedMotion&&<div className="startup-logo" aria-hidden="true"><div className="startup-logo-inner"><img src="/icons/foymatik-192.png" width="92" height="92" alt=""/><b>Föymatik</b></div></div>}<aside className="sidebar"><button type="button" className="brand brand-button" onClick={()=>{setBoxEditMode(false);setValueEditMode(false);setScreen('home')}} title="Yeni föy sayfasına git"><div className="brand-icon own-brand"><img src="/icons/foymatik-192.png" alt="" width="43" height="43"/></div><div><b>Föymatik</b><small>KALİBRASYON FÖY SİSTEMİ</small></div></button><nav aria-label="Ana menü"><button aria-current={screen==='home'?'page':undefined} className={screen==='home'?'selected':''} onClick={()=>setScreen('home')}><Home size={19}/> Ana ekran</button><button aria-current={screen==='records'||screen==='editor'||screen==='backup'?'page':undefined} className={screen==='records'||screen==='editor'||screen==='backup'?'selected':''} onClick={()=>setScreen('records')}><FolderOpen size={19}/> Kayıtlı föyler <span className="count">{records.length}</span></button><button aria-current={screen==='certificates'?'page':undefined} className={screen==='certificates'?'selected':''} onClick={()=>openCertificates()} title="Sertifika (Beta)" aria-label="Sertifika (Beta)"><FileCheck size={19}/> Sertifika (Beta)</button><button aria-current={screen==='pdf-editor'?'page':undefined} className={screen==='pdf-editor'?'selected':''} onClick={openPdfEditor} title="PDF Düzenleme (Beta)" aria-label="PDF Düzenleme (Beta)"><FilePenLine size={19}/><span className="pdf-nav-wide">PDF Düzenleme (Beta)</span><span className="pdf-nav-short">PDF Düzenle<br/>(Beta)</span></button></nav><div className="sidebar-bottom"><CheckCircle2 size={16}/> Veriler bu cihazda saklanır</div></aside>
+ <main className="main"><div className="topbar"><span>Föymatik <ChevronRight size={14}/> <span className="breadcrumb-current">{screen==='home'?'Ana ekran':screen==='records'?'Kayıtlı föyler':screen==='backup'?'Yedekleme':screen==='info'?'Bilgi':screen==='certificates'?'Sertifika (Beta)':screen==='pdf-editor'?'PDF Düzenleme (Beta)':current?.title||'Föy'}</span></span><div className="topbar-right"><span className="save-pill"><CheckCircle2 size={15}/> {screen==='pdf-editor'?'PDF cihazda işlenir':'Otomatik kayıt açık'}</span><span className="version-pill">{APP_VERSION}</span><button type="button" className={`info-btn ${screen==='info'?'is-active':''}`} onClick={()=>{setBoxEditMode(false);setValueEditMode(false);setScreen(screen==='info'?'home':'info')}} title="Uygulama hakkında bilgi" aria-label="Bilgi sayfası"><Info size={16}/></button></div></div>
  {screen==='home'&&<Dashboard records={records} types={TYPES} onCreate={create} onOpen={open} onRecords={()=>setScreen('records')} onCertificates={()=>openCertificates()} onBackup={openBackup}/>}
  {screen==='records'&&<RecordsPanel records={records} types={TYPES} onOpen={open} onCreate={()=>setScreen('home')} onBackup={openBackup} onDelete={r=>{if(confirm('Föy kalıcı olarak silinsin mi?'))setRecords(v=>v.filter(x=>x.id!==r.id))}}/>}
  {screen==='backup'&&<BackupPanel records={records} onRestore={restoreBackup} onExport={exportBackup} makeId={uid} onBack={()=>setScreen('records')}/>}
@@ -413,6 +430,7 @@ function App(){
   <div className="info-card">
    <div className="info-card-head"><Move size={19}/><h3>Önizleme, Kutu Düzenleme ve Dışa Aktarma</h3></div>
    <ul>
+    <li><b>Değerleri Düzenle:</b> Föy önizlemesinde bu modu aç, ölçüm veya bilgi alanına çift tıkla (telefonda dokun), yeni değeri gir. Enter ile kaydet, Esc ile iptal et; notlarda Ctrl + Enter ile kaydet. Değişiklikler asıl föy kayıtlarına ve çıktılara yansır.</li>
     <li><b>Kutuları Düzenle:</b> Föy önizleme ekranında kutuları seçip sol/sağ kenardan genişliğini, alt kenardan yüksekliğini veya köşeden boyutlandırabilirsin; <b>Shift + Tıkla</b> ile çoklu seçim yapabilirsin.</li>
     <li><b>Yalnızca Açıklama Genişler:</b> Boyutlandırmada <b>Tarih, Varlık No, Referans, Kal./Val. Yapan</b> satırları ve alt ölçüm tablosu orijinal ölçüsünde kalır; değişim yalnızca <b>açıklama kutusuna</b> yansır. Gerektiğinde <b>Varsayılana Dön</b> ile sıfırlayabilirsin.</li>
     <li><b>Otomatik Kayıt ve Arşiv:</b> Tüm kayıtlar tarayıcı hafızasında (<code>localStorage</code>) otomatik saklanır; <b>Kayıtlı föyler</b> ekranından kaldığın yerden devam edebilir veya sol üstteki <b>Föymatik</b> logosuna tıklayarak <b>Yeni föy</b> sayfasına dönebilirsin.</li>
@@ -439,16 +457,20 @@ function App(){
  <div className="scale-auto-hint">{scaleProfile(device.range,device.resolution)?`Tablo profili: ${scaleProfile(device.range,device.resolution).resolution} · Minimum ${scaleProfile(device.range,device.resolution).min} g. Minimum, %25, %50, %75, %100, tekrarlanabilirlik ve köşe testi yükleri otomatik doldurulur. Değerleri istediğin gibi değiştirebilir veya silebilirsin.`:'Tablodaki kapasiteyi birimle gir: 5 kg, 6/15 kg veya 15000 g. Aynı kapasitede farklı çözünürlük varsa çözünürlük alanını da doldur.'}</div>
  <div className="entry-table scale-entry"><div className="entry-table-header"><span>Yük</span><span>Uygulanan (g)</span><span>Gösterge (g)</span><span>Ayar sonrası (g)</span></div>{['Min','25%','50%','75%','100%'].map((name,i)=><div className="entry-table-row" key={i}><span>{name}</span><input inputMode="decimal" value={device.loads?.[i]||''} onChange={e=>devArray(tab,'loads',i,e.target.value)}/><input inputMode="decimal" value={device.measurements?.[i]?.reading||''} onChange={e=>measure(tab,i,'reading',e.target.value)}/><input inputMode="decimal" value={device.adjusted?.[i]||''} onChange={e=>devArray(tab,'adjusted',i,e.target.value)}/><div className="row-deviation scale-deviation"><DeviationBadge reference={device.loads?.[i]} reading={device.measurements?.[i]?.reading} tolerance={current.tolerance}/><DeviationBadge prefix="Ayar sonrası" reference={device.loads?.[i]} reading={device.adjusted?.[i]} tolerance={current.tolerance}/></div></div>)}</div><ToleranceControl value={current.tolerance} onChange={v=>patch({tolerance:v})} type={current.type}/><div className="measurement-heading"><h3>Tekrarlanabilirlik testi</h3></div><Input label="Uygulanan yük (g)" value={device.repeatLoad} onChange={changeRepeatLoad}/><div className="five-inputs">{device.repeat.map((v,i)=><Input key={i} label={`${i+1}. ölçüm`} value={v} onChange={x=>devArray(tab,'repeat',i,x)}/>)}</div><div className="measurement-heading"><h3>Merkez dışı yükleme testi</h3></div><Input label="Uygulanan yük (g)" value={device.eccentricLoad} onChange={changeEccentricLoad}/><div className="five-inputs">{device.eccentric.map((v,i)=><Input key={i} label={`Konum ${i+1}`} value={v} onChange={x=>devArray(tab,'eccentric',i,x)}/>)}</div></>}
  </div><div className="entry-bottom"><button className="secondary" onClick={add}><Plus size={17}/> Başka cihaz ekle</button><button className="primary" onClick={()=>setView('preview')}>Föyü görüntüle <ArrowRight size={17}/></button></div></div><div className="help-panel"><div className="help-icon"><Save size={20}/></div><h3>Ölçümlerin güvende</h3><p>Yazdığın her değer bu tarayıcının cihaz hafızasına anında kaydedilir.</p><div className="tip"><CheckCircle2 size={16}/> Ekran kilitlense de geri dönebilirsin.</div><div className="tip"><AlertCircle size={16}/> Tarayıcı verilerini silersen kayıtlar silinebilir. İş bitince JSON yedeğini al.</div></div></div>:view==='table'?<MeasurementTable key={current.id} record={current} initialDevice={tab} onSelectDevice={setTab} onTolerance={v=>patch({tolerance:v})} onDevices={devices=>{patch({devices});setTab(i=>Math.min(i,devices.length-1))}} createDevice={blankDevice} onOpenDevice={i=>{setTab(i);setView('edit')}}/>:<div className="preview-area"><div className="preview-message"><FileText size={18}/> Yazdırılabilir föy önizlemesi <span>{current.devices.length} cihaz</span></div>
- {current.type!=='scale'&&<div className="box-edit-toolbar">
-  <button type="button" className={`box-edit-toggle ${boxEditMode?'is-active':''}`} onClick={()=>setBoxEditMode(v=>!v)}>
-   <Move size={16}/> {boxEditMode?'Kutuları Düzenlemeyi Bitir':'Kutuları Düzenle'}
+ <div className="box-edit-toolbar">
+  <button type="button" className={`box-edit-toggle ${valueEditMode?'is-active':''}`} aria-pressed={valueEditMode} onClick={()=>{setBoxEditMode(false);setValueEditMode(v=>!v)}}>
+   <Pencil size={16}/> {valueEditMode?'Değer Düzenlemeyi Bitir':'Değerleri Düzenle'}
   </button>
-  {hasCustomBoxSizes&&<button type="button" className="secondary small" onClick={resetBoxSizes}>
+  {current.type!=='scale'&&<button type="button" className={`box-edit-toggle ${boxEditMode?'is-active':''}`} aria-pressed={boxEditMode} onClick={()=>{setValueEditMode(false);setBoxEditMode(v=>!v)}}>
+   <Move size={16}/> {boxEditMode?'Kutuları Düzenlemeyi Bitir':'Kutuları Düzenle'}
+  </button>}
+  {current.type!=='scale'&&hasCustomBoxSizes&&<button type="button" className="secondary small" onClick={resetBoxSizes}>
    <RotateCcw size={15}/> Varsayılana Dön
   </button>}
+  {valueEditMode&&<span className="box-edit-hint">Değiştirmek istediğin alana çift tıkla (telefonda dokun). Enter ile kaydet, Esc ile iptal et. Değerler kayıtlı föye ve çıktılara yansır.</span>}
   {boxEditMode&&<span className="box-edit-hint">Kutuyu seç, sağ/sol kenardan genişliği, alt kenardan yüksekliği veya köşeden boyutlandır. Çoklu seçim için Shift + Tıkla.</span>}
- </div>}
- <Sheet record={current} previewRef={sheetRef} editBoxes={boxEditMode && current.type!=='scale'} onUpdateBoxSizes={updateBoxSizes}/></div>}
+ </div>
+ <Sheet key={current.id} record={current} previewRef={sheetRef} editBoxes={boxEditMode && current.type!=='scale'} editValues={valueEditMode} onUpdateBoxSizes={updateBoxSizes} onUpdateValue={updatePreviewValue}/></div>}
  <div className={'action-bar'+(view==='edit'?' has-device-nav':'')}>{view==='edit'&&<div className="mobile-device-nav" aria-label="Cihaz geçişleri"><button type="button" className="secondary" disabled={tab===0} onClick={()=>goDevice(tab-1,true)}><ChevronLeft size={17}/> Önceki</button><div className="device-position"><strong>{tab+1} / {current.devices.length}</strong><small>{device.asset||'Cihaz '+(tab+1)}</small></div><button type="button" className="secondary" disabled={tab>=current.devices.length-1} onClick={()=>goDevice(tab+1,true)}>Sonraki <ChevronRight size={17}/></button></div>}<div className="status"><CheckCircle2 size={16}/> Tüm değişiklikler kaydedildi</div><div className="export-actions"><button disabled={busy} className="secondary" onClick={exportExcel}><FileSpreadsheet size={17}/> Excel</button><button disabled={busy} className="secondary" title="Birden fazla sayfa varsa tüm PNG dosyaları ZIP olarak indirilir." onClick={exportPng}><ImageIcon size={17}/> PNG fotoğraf</button><button disabled={busy} className="primary" onClick={print}><Printer size={17}/> PDF oluştur</button></div></div></section>}
  {readyFile&&<div className="file-download-bar" role="status"><span>✓ {readyFile.name} hazır</span><a href={readyFile.url} download={readyFile.name} target="_blank" rel="noopener">Dosyayı Aç / Kaydet</a><button type="button" onClick={()=>{URL.revokeObjectURL(readyFile.url);setReadyFile(null);setNotice('')}}>Kapat</button><small>iPhone'da açılırsa Paylaş → Dosyalara Kaydet seç.</small></div>}
  </main>{notice&&<div className="toast">{notice}</div>}</div>}

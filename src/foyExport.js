@@ -1,6 +1,7 @@
 import {jsPDF} from 'jspdf';
 import JSZip from 'jszip';
 import {normalizeRecord} from './deviceHelpers.js';
+import {devicePreviewField,recordPreviewField} from './foyPreviewFields.js';
 import {planScaleNotes,drawScaleForm,drawScaleNotesContinuation} from './scaleForm.js';
 
 // Native Canvas: no DOM screenshot, external images, fonts or popups.
@@ -53,7 +54,7 @@ function getOriginalSectionMetrics(recordType, rowsCount, defaultW){
   return {laser,compact,metaH,baseNoteH,headerH,lazerBar,defaultBlockH,origRowH,bottomSectionH,fixedLabelW};
 }
 
-function instrument(c,d,rec,x,y,w,h,laser,defaultW){
+function instrument(c,d,rec,x,y,w,h,laser,defaultW,emit){
   const rows=d.measurements||[];
   const recordType=laser?'laser':(rec?.type==='three'?'three':'two');
   const m=getOriginalSectionMetrics(recordType,rows.length,defaultW);
@@ -65,12 +66,16 @@ function instrument(c,d,rec,x,y,w,h,laser,defaultW){
   meta.forEach((r,i)=>{
     cell(c,r[0],x,y+i*metaH,label,metaH,{bold:true,size:10});
     cell(c,r[1],x+label,y+i*metaH,w-label,metaH,{size:m.compact?11:12});
+    const key=['date','asset','reference','operator'][i];
+    const raw=key==='date'?d.date||rec.date:key==='asset'?d.asset:key==='reference'?d.reference||rec.reference:d.operator||rec.operator;
+    if(emit)emit(devicePreviewField(d,key,r[0],txt(raw),x+label,y+i*metaH,w-label,metaH,{inputType:key==='date'?'date':'text',inherited:key!=='asset'}));
   });
 
   // Ortadaki açıklama alanı: kutu boyutundaki tüm büyüme/küçülme yalnızca buraya yansır
   const notesY=y+metaH*4;
   const noteH=Math.max(20,h - metaH*4 - m.bottomSectionH);
   rect(c,x,notesY,w,noteH);
+  if(emit)emit(devicePreviewField(d,'notes','Not / açıklama',txt(d.notes),x,notesY,w,noteH,{inputType:'textarea'}));
   const noteSize=m.compact?12:11;
   const lineH=m.compact?13:14;
   const available=Math.max(1,Math.floor((noteH-8)/lineH));
@@ -90,6 +95,11 @@ function instrument(c,d,rec,x,y,w,h,laser,defaultW){
     if(laser&&i===2){cell(c,'LAZER',x,yy,w,28,{center:true,bold:true,size:12});yy+=28;}
     cell(c,r.ref,x,yy,w*.48,rh,{center:true,size:m.compact?12:13});
     cell(c,r.reading,x+w*.48,yy,w*.52,rh,{center:true,size:m.compact?12:13});
+    if(emit){
+      const label=(laser&&i>=2?'Lazer '+(i-1)+'. ölçüm':(i+1)+'. ölçüm');
+      emit(devicePreviewField(d,'measurement',label+' · Referans değer',txt(r.ref),x,yy,w*.48,rh,{index:i,column:'ref',inputType:'decimal'}));
+      emit(devicePreviewField(d,'measurement',label+' · Gösterge değeri',txt(r.reading),x+w*.48,yy,w*.52,rh,{index:i,column:'reading',inputType:'decimal'}));
+    }
     yy+=rh;
   });
   if(yy<y+h-0.5)rect(c,x,yy,w,y+h-yy);
@@ -218,27 +228,40 @@ export function computeFoyLayout(record){
  return {record,W,H,pages};
 }
 
-function renderPage(layout,p,page){
+function renderPage(layout,p,page,emit){
  const record=layout.record;
   const {canvas,c}=canvasPage();
   if(p.isScale){
-   if(p.continuation)drawScaleNotesContinuation(c,p.devices[0],record,p.continuation.lines,p.continuation.index,W,H);
-   else drawScaleForm(c,p.devices[0],record,p.scaleNotes,W,H);
+   if(p.continuation)drawScaleNotesContinuation(c,p.devices[0],record,p.continuation.lines,p.continuation.index,W,H,emit);
+   else drawScaleForm(c,p.devices[0],record,p.scaleNotes,W,H,emit);
   }else{
    const compact=p.compact;
    text(c,txt(record.title||'Kalibrasyon Föyü').toLocaleUpperCase('tr-TR'),W/2,compact?28:57,compact?15:19,true,710,'center');
    text(c,date(record.date)+(record.customer?' · '+record.customer:''),W-44,compact?46:88,compact?10:11,false,350,'right');
    line(c,42,compact?59:106,W-84);
+   if(emit){
+    emit(recordPreviewField('title','Föy başlığı',txt(record.title),42,compact?15:40,W-84,compact?25:35));
+    emit(recordPreviewField('header','Föy tarihi / müşteri',{date:txt(record.date),customer:txt(record.customer)},W-394,compact?40:75,350,compact?15:25,{inputType:'header'}));
+   }
    p.boxes.forEach(b=>{
-    instrument(c,b.device,record,b.x,b.y,b.w,b.h,record.type==='laser',b.defaultW);
+    instrument(c,b.device,record,b.x,b.y,b.w,b.h,record.type==='laser',b.defaultW,emit);
    });
   }
   if(!p.isScale){
    line(c,42,H-67,W-84);
    text(c,`Ölçüm kayıt föyü · ${page+1} / ${layout.pages.length}`,44,H-48,10);
    text(c,txt(record.operator?(record.operatorLabel||'Kal. Yapan')+': '+record.operator:''),W-44,H-48,10,false,300,'right');
+   if(emit)emit(recordPreviewField('operator','Ortak '+(record.operatorLabel||'Kal. Yapan'),txt(record.operator),W-344,H-60,300,24));
   }
   return canvas;
+}
+export function renderFoyPreview(record){
+ const layout=computeFoyLayout(record);
+ const pages=layout.pages.map((p,page)=>{
+  const fields=[],canvas=renderPage(layout,p,page,f=>fields.push(f));
+  return {canvas,fields};
+ });
+ return {layout,pages};
 }
 export function renderFoyPages(record){
  const layout=computeFoyLayout(record);
