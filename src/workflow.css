@@ -56,7 +56,7 @@
   .sidebar .brand{margin:0}
   .sidebar .brand-icon{width:34px;height:34px;border-radius:9px}
   .sidebar .brand b{font-size:16px}
-  [data-theme="gold"] .sidebar nav{position:fixed;left:0;right:0;bottom:0;height:var(--mobile-nav-height);padding:5px 8px calc(4px + var(--mobile-safe-bottom));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;background:#171613;border-top:1px solid #4b3d24;z-index:12}
+  [data-theme="gold"] .sidebar nav{position:fixed;left:0;right:0;bottom:0;height:var(--mobile-nav-height);padding:5px 8px calc(4px + var(--mobile-safe-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;background:#171613;border-top:1px solid #4b3d24;z-index:12}
   [data-theme="gold"] .sidebar nav button{display:flex;position:relative;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:100%;min-width:0;font-size:10px;text-align:center;line-height:1.2;padding:5px 4px;border-radius:9px}
   [data-theme="gold"] .sidebar nav button.selected{background:#342918;border-color:#816039;color:var(--gold-strong);box-shadow:none}
   .sidebar nav .count{position:absolute;right:calc(50% - 27px);top:3px;font-size:9px;padding:2px 4px;max-width:30px;overflow:hidden;text-overflow:ellipsis}
@@ -163,4 +163,11 @@
 }
 @media print{
  .startup-logo,.editor-fold,.device-details-toggle,.measurement-grid-panel,.mobile-device-nav{display:none!important}
+}
+
+.pdf-nav-short{display:none}
+@media(max-width:700px){
+  .pdf-nav-wide{display:none}
+  .pdf-nav-short{display:block;font-size:10px;line-height:1.12;white-space:nowrap}
+  .sidebar nav button[aria-label="PDF Düzenleme (Beta)"]{gap:2px;padding:3px 1px;min-height:0;height:100%}
 }
