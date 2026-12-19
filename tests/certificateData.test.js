@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {certificateFor,categoryFor,supportsCertificate,deviation,validDevices,certificateFilename,certificateZipFilenames,toleranceText,environmentFor,dateNextYear,locationFor} from '../src/certificateData.js';
+import {certificateFor,categoryFor,supportsCertificate,deviation,validDevices,certificateFilename,certificateZipFilenames,toleranceText,environmentFor,locationFor,isDeviationOutOfTolerance,certificateHasTD} from '../src/certificateData.js';
 import {validateCertificateDefaults} from '../src/certificateArtwork.js';
 const record={type:'two',title:'Deneme',date:'2026-12-18',operator:'Genel',devices:[]};
 const d={id:'a',asset:'IST-MT001',serial:'MUST NOT PRINT',measurements:[{ref:'-18,00',reading:'-17,9'},{ref:'90.00',reading:'90.20'}]};
@@ -42,13 +42,12 @@ test('mixed laser sheet may contain both MT and DT; incomplete DT is marked',()=
  assert.equal(c.category,'DT');assert.equal(c.sections[0].rows.length,4);assert.equal(c.missing,1);assert.equal(c.emissivity,'0,95');
  assert.equal(certificateFor(r,d,options).sections[0].rows.length,2);
 });
-test('numeric deviation and date; do not add a next date unless selected',()=>{
+test('numeric deviation and no next verification date, including old options',()=>{
  assert.equal(deviation('-18,00','-17,9'),'0,10');
  assert.equal(deviation('','0'),'');
  assert.equal(toleranceText('-2'),null);
- assert.equal(dateNextYear('2024-02-29'),'28.02.2025');
- assert.equal(certificateFor(record,d,{...options,nextYear:true}).nextDate,'18.12.2027');
- assert.equal(certificateFor(record,d,options).nextDate,'');
+ assert.equal(certificateFor(record,d,{...options,firm:'Metroloji',nextYear:true}).nextDate,undefined);
+ assert.equal(certificateFor(record,d,options).nextDate,undefined);
  assert.equal(locationFor('UNKNOWN',defs.locations),'');
  assert.equal(certificateFilename(certificateFor(record,d,options)),'IST-MT001.pdf');
  assert.deepEqual(validDevices({devices:[d,{asset:''}]}),[d]);
@@ -59,4 +58,29 @@ test('PDF names contain only the device code; prevent ZIP overwrite',()=>{
  assert.equal(certificateFilename({asset:'SAW-MT12',firm:'Metroloji'}),'SAW-MT12.pdf');
  assert.deepEqual(certificateZipFilenames([{asset:'IST-MT222'},{asset:'SAW-MT12'}]),['IST-MT222.pdf','SAW-MT12.pdf']);
  assert.throws(()=>certificateZipFilenames([{asset:'IST-MT222'},{asset:'ist-mt222'}]),/Aynı PDF adı/);
+});
+
+test('strict bidirectional limit: only values beyond tolerance are TD',()=>{
+ for(const value of ['3,00','-3,00','2,01','-2.01'])assert.equal(isDeviationOutOfTolerance(value,'±2'),true,value);
+ for(const value of ['2,00','-2,00','1,99','-1,99','0','—','','abc'])assert.equal(isDeviationOutOfTolerance(value,'±2'),false,value);
+ assert.equal(isDeviationOutOfTolerance('3','—'),false);
+ assert.equal(isDeviationOutOfTolerance('3','-2'),false);
+ assert.equal(isDeviationOutOfTolerance('3','±3'),false);
+ assert.equal(isDeviationOutOfTolerance('-3,01','±3'),true);
+ assert.equal(isDeviationOutOfTolerance('0,1','±0'),true);
+});
+test('TD suffix for all layouts (including DT laser and third MT row), ZIP names isolated by device',()=>{
+ for(const firm of ['Kerman','Metroloji']){
+  const a=certificateFor(record,{...d,measurements:[{ref:'-18,00',reading:'-15,00'},{ref:'90,00',reading:'88,00'}]},{...options,firm});
+  const b=certificateFor(record,{...d,asset:'IST-MT002',measurements:[{ref:'-18,00',reading:'-20,00'},{ref:'90,00',reading:'92,00'}]},{...options,firm});
+  const laser=certificateFor({...record,type:'laser'},{...d,asset:'IST-DT003',measurements:[...d.measurements,{ref:'-18,00',reading:'-18,00'},{ref:'90,00',reading:'87,00'}]},{...options,firm});
+  const three=certificateFor({...record,type:'three'},{...d,asset:'IST-MT004',measurements:[...d.measurements,{ref:'25,00',reading:'28,00'}]},{...options,firm});
+  assert.equal(certificateHasTD(a),true);assert.equal(certificateHasTD(b),false);
+  assert.equal(certificateHasTD(laser),true);assert.equal(certificateHasTD(three),true);
+  assert.deepEqual(certificateZipFilenames([a,b,laser,three]),['IST-MT001-TD.pdf','IST-MT002.pdf','IST-DT003-TD.pdf','IST-MT004-TD.pdf']);
+  assert.throws(()=>certificateZipFilenames([a,{...b,asset:a.asset}]),/Aynı PDF adı/);
+  assert.throws(()=>certificateZipFilenames([a,{...b,asset:a.asset+'-TD'}]),/Aynı PDF adı/);
+  const custom=certificateFor(record,{...d,measurements:[{ref:'90',reading:'93'},{ref:'0',reading:'-3'}]},{...options,firm,tolerance:'3'});
+  assert.equal(certificateFilename(custom),'IST-MT001.pdf');
+ }
 });

@@ -14,7 +14,7 @@ import './appearance.css';
 import './workflow.css';
 import './premium.css';
 
-const APP_VERSION='v0.13.2';
+const APP_VERSION='v0.13.3';
 const KEY='foymatik_records_v1';
 const TYPES={
   two:{label:'2’li Föy',name:'2’li ölçüm föyü',cols:3,rows:2,icon:Layers2,description:'Üç cihaz yan yana, standart ölçüm girişleri'},
@@ -355,7 +355,7 @@ function App(){
     <li><b>Tek cihazda değişiklik:</b> Cihaz listesindeki <b>Cihaza özel bilgileri düzenle</b> bölümünden model, ölçüm aralığı, çözünürlük, yer ve referans cihaz gibi alanları ayrı ayarlayabilirsin. Seri numarası bütün sertifikalarda boş bırakılır; tanım numarası cihaz kodudur.</li>
     <li><b>Çevre şartları:</b> Güncel JSON ile Excel şablonlarındaki sıcaklık başlangıç/bitiş <code>21,3 / 21,6 °C</code>, nem <code>%47,4 / %49,6</code> ve belirsizlikler gelir. Ortalamalar otomatik hesaplanır. Yeni ölçüm için bu değerleri kontrol et, gerekiyorsa değiştir.</li>
     <li><b>PDF düzeni:</b> Kerman üç sayfa, Metroloji iki sayfa; örnek A4 yerleşimi ve vektörel metin/çizgiler kullanılır.</li>
-    <li><b>Ölçüm sonuçları:</b> Sapma gösterge eksi referans olarak hesaplanır. MT ve DT için varsayılan tolerans <code>±2 °C</code> olup değiştirilebilir. Eksik veya geçersiz ölçümlerin uyarılarını kontrol et.</li>
+    <li><b>Ölçüm sonuçları:</b> Sapma gösterge eksi referans olarak hesaplanır. MT ve DT için varsayılan tolerans <code>±2 °C</code> olup değiştirilebilir. Toleransı pozitif veya negatif yönde aşan sapma hücreleri PDF’de kırmızı işaretlenir; sınır değerindeki sapmalar işaretlenmez. Eksik veya geçersiz ölçümlerin uyarılarını kontrol et.</li>
    </ul>
   </div>
   <div className="info-card">
@@ -364,7 +364,7 @@ function App(){
     <li><b>İmza ve kaşe:</b> İmza ve onay bölümünden yetkili imza profilini ve yayımlandığı tarihi seç. Ölçüm, çevre, referans ve cihaz bilgilerini kontrol edip kullanım yetkini onayla. Görsel imzalar elektronik imza değildir.</li>
     <li><b>Taslak:</b> İmza profili seçilmemiş veya onaylanmamış belgeler onaysız taslak olarak oluşturulur. Eksik teknik bilgi varsa önce tamamla veya imzasız önizlemeyi kullan.</li>
     <li><b>PDF önizleme:</b> <b>Sertifikaları önizle</b> ile seçili cihazların çıktısını kontrol et. Kerman şablonu 3, Metroloji şablonu 2 sayfalık standart düzendedir; uzun bilgiler ek sayfa gerektirebilir.</li>
-    <li><b>PDF / ZIP:</b> Tek cihaz için ayrı PDF, birden çok cihaz için birleşik PDF veya <b>Ayrı PDF’ler (ZIP)</b> alabilirsin. Ayrı belgeler yalnızca cihaz koduyla adlandırılır (ör. <code>IST-MT222.pdf</code>). ZIP içindeki aynı adlı dosyaların birbirinin üzerine yazılması engellenir.</li>
+    <li><b>PDF / ZIP:</b> Tek cihaz için ayrı PDF, birden çok cihaz için birleşik PDF veya <b>Ayrı PDF’ler (ZIP)</b> alabilirsin. Ayrı belgeler cihaz koduyla adlandırılır (ör. <code>IST-MT222.pdf</code>); tolerans dışındaki cihazlara <code>-TD</code> eklenir (ör. <code>IST-MT222-TD.pdf</code>). ZIP içindeki aynı adlı dosyaların birbirinin üzerine yazılması engellenir.</li>
    </ul>
   </div>
   <div className="info-card">

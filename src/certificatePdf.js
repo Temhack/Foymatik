@@ -1,5 +1,5 @@
 import {jsPDF} from 'jspdf';
-import {certificateFilename,certificateZipFilenames} from './certificateData.js';
+import {certificateFilename,certificateZipFilenames,isDeviationOutOfTolerance,certificateHasTD} from './certificateData.js';
 import {CERTIFICATE_LOGOS,KERMAN_TAGLINE} from './certificateLogos.js';
 import {CERTIFICATE_FRAMES} from './certificateFrames.js';
 
@@ -279,7 +279,6 @@ function metroCover(ctx,cert,f,logo,art,signed){
   p.label('Tanım Numarası','Definition Number',34.3,341.5,9.6,7.68,10.6);colon(341.9);p.t(cert.asset,181.9,340.8,8.64,'normal','left',96,'Tanım no');
   p.label('Müşteri Tanım No','Cust. Identification No',282.1,341.4,9.6,7.68,10.7);p.t(':',362.5,341.4,9.6);p.t(cert.asset,388.9,340.9,8.64,'normal','left',154,'Müşteri tanım no');
   p.label('Doğrulama Tarihi','Date of Verification',34.3,368,9.6,7.68,10.6);colon(368.4);p.t(f('Ölçüm tarihi'),181.9,367.3,8.64);
-  if(cert.nextDate){p.label('Gelecek Kalibrasyon Tarihi','Next Calibration Date',282.1,368.6,9.6,7.68,10);p.t(':',434.3,367.3,8.64);p.t(cert.nextDate,457,367.3,8.64);}
   p.label('Sertifikanın Sayfa Sayısı','Number of pages of the certificate',34.3,391.1,9.6,7.68,10.5);colon(391.4);p.t('2',182,396.7,9.6);
   for(const [tr,en,key,y] of [['Ölçüm Aralığı','Measurement range','Çalışma aralığı',416.3],['Çözünürlük','Resolution','Çözünürlük',437.9]]){p.label(tr,en,34.2,y,8.64,6.72,9.6);colon(y+.3);p.t(f(key),181.9,y-.1,8.64,'normal','left',362,tr);}
   p.t('Cihazın Laboratuvara',34.3,459.1,9.6,'bold');p.label('Kabul Tarihi','Date of receipt of Device',34.3,471.5,9.6,6.72,9.5);p.t(':',153.1,465.2,9.6);p.t(cert.receiptDate,159.4,465.2,8.64);
@@ -296,6 +295,13 @@ function metroCover(ctx,cert,f,logo,art,signed){
 function drawTable(p,xs,top,headerH,rowH,rows,headers,opts={}){
   const {font=9.96,kerman=false,laser=false}=opts;
   const bottom=top+headerH+rowH*rows.length;
+  // Fill only the out-of-tolerance deviation cell, before drawing the borders/text.
+  const deviationCol=xs.length-3;
+  rows.forEach((row,i)=>{
+    if(isDeviationOutOfTolerance(row[deviationCol],row[deviationCol+1])){
+      p.rect(xs[deviationCol],top+headerH+i*rowH,xs[deviationCol+1]-xs[deviationCol],rowH,0,'#ff0000');
+    }
+  });
   xs.forEach(x=>p.line(x,top,x,bottom,.96));
   p.line(xs[0],top,xs.at(-1),top,.96);for(let i=0;i<=rows.length;i++)p.line(xs[0],top+headerH+i*rowH,xs.at(-1),top+headerH+i*rowH,.96);
   headers.forEach((items,i)=>{
@@ -422,5 +428,5 @@ export async function exportCertificates(certs,mode){
   }
   const pdf=await newPdf();
   for(let i=0;i<certs.length;i++){await append(pdf,certs[i],i===0);if(i%5===4)await new Promise(resolve=>setTimeout(resolve,0));}
-  return {blob:pdf.output('blob'),name:certs.length===1?certificateFilename(certs[0]):certs.every(c=>c.artwork)?'Foymatik-toplu-sertifikalari.pdf':'Foymatik-toplu-sertifika-taslaklari.pdf',mime:'application/pdf'};
+  return {blob:pdf.output('blob'),name:certs.length===1?certificateFilename(certs[0]):(certs.every(c=>c.artwork)?'Foymatik-toplu-sertifikalari':'Foymatik-toplu-sertifika-taslaklari')+(certs.some(certificateHasTD)?'-TD':'')+'.pdf',mime:'application/pdf'};
 }

@@ -1,7 +1,7 @@
 import React,{useEffect,useMemo,useState} from 'react';
 import {m as motion,useReducedMotion} from 'motion/react';
 import {ArrowLeft, CheckSquare, Download, Eye, FileCheck, FileText, FolderOpen, Package, AlertCircle} from 'lucide-react';
-import {FIRMS,supportsCertificate,categoryFor,toleranceText,certificateFor,validDevices,dateText,environmentFor} from './certificateData.js';
+import {FIRMS,supportsCertificate,categoryFor,toleranceText,certificateFor,validDevices,dateText,environmentFor,certificateHasTD} from './certificateData.js';
 import {exportCertificates,renderCertificatePages} from './certificatePdf.js';
 import {readArtworkSettings,saveArtworkSettings,loadArtworkSettings,clearArtworkProfiles,preferredArtwork,validateCertificateDefaults} from './certificateArtwork.js';
 import './certificates.css';
@@ -24,7 +24,6 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
   const [batch,setBatch]=useState({});
   const [deviceOverrides,setDeviceOverrides]=useState({});
   const [environment,setEnvironment]=useState(emptyEnv);
-  const [nextYear,setNextYear]=useState(true);
   const [profileId,setProfileId]=useState('');
   const [confirmed,setConfirmed]=useState(false);
   const [issueDate,setIssueDate]=useState('');
@@ -46,7 +45,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
     const list=profiles.filter(p=>p.firm===firm&&(['MT','DT'].includes(p.category)||firm==='Metroloji'&&!profiles.some(q=>q.firm===firm&&['MT','DT'].includes(q.category))));
     setProfileId(preferredArtwork(list,firm,kindKey)||list[0]?.id||'');
   },[profiles,firm,kindKey]);
-  useEffect(()=>{setConfirmed(false)},[recordId,firm,selected,tolerance,groups,batch,deviceOverrides,environment,nextYear,profileId,issueDate,settings]);
+  useEffect(()=>{setConfirmed(false)},[recordId,firm,selected,tolerance,groups,batch,deviceOverrides,environment,profileId,issueDate,settings]);
   const profile=matchingProfiles.find(p=>p.id===profileId);
   function selectRecord(id){
     setRecordId(id);setSelected(validDevices(eligibleRecords.find(r=>r.id===id)).map(d=>d.id));
@@ -63,8 +62,9 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
     catch(e){setArtworkStatus(e.message);}
   }
   const configured=!!(record&&FIRMS.includes(firm));
-  const baseCerts=useMemo(()=>configured?devices.filter(d=>selected.includes(d.id)).map(d=>({id:d.id,cert:certificateFor(record,d,{firm,tolerance,defaults,batch,groups,environment,nextYear,deviceOverride:deviceOverrides[d.id]})})):[],[configured,devices,selected,record,firm,tolerance,defaults,batch,groups,environment,nextYear,deviceOverrides]);
+  const baseCerts=useMemo(()=>configured?devices.filter(d=>selected.includes(d.id)).map(d=>({id:d.id,cert:certificateFor(record,d,{firm,tolerance,defaults,batch,groups,environment,deviceOverride:deviceOverrides[d.id]})})):[],[configured,devices,selected,record,firm,tolerance,defaults,batch,groups,environment,deviceOverrides]);
   const warningCount=baseCerts.filter(c=>c.cert.missing||c.cert.invalid||c.cert.toleranceMissing).length;
+  const tdCount=baseCerts.filter(c=>certificateHasTD(c.cert)).length;
   const incompleteMetadata=baseCerts.filter(c=>!c.cert.metadataComplete).length;
   const eligible=!!(profile&&issueDate&&baseCerts.length&&!warningCount&&!incompleteMetadata);
   const signed=confirmed&&eligible;
@@ -125,7 +125,6 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
             <label className="field"><span>Cihazın sahibi / adresi</span><textarea rows={3} disabled={busy} value={batch.customer??(record.customer||defaults.customer||'')} onChange={e=>setBatchValue('customer',e.target.value)}/></label>
             <label className="field"><span>Bulunduğu yer (ortak)</span><input disabled={busy} value={batch.location||''} placeholder="Boş: cihaz kodundan ve föyden al" onChange={e=>setBatchValue('location',e.target.value)}/></label>
             <label className="field"><span>Laboratuvara kabul tarihi (isteğe bağlı)</span><input type="date" disabled={busy} value={batch.receiptDate||''} onChange={e=>setBatchValue('receiptDate',e.target.value)}/></label>
-            {firm==='Metroloji'&&<label className="cert-confirm"><input type="checkbox" checked={nextYear} disabled={busy} onChange={e=>setNextYear(e.target.checked)}/><span>Gelecek doğrulama tarihi: ölçümden 1 yıl sonra</span></label>}
           </div>
           {kinds.map(kind=>{
             const key=firm+'-'+kind,tpl=defaults.templates[key]||{},alternatives=defaults.alternatives[key]||[];
@@ -152,7 +151,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
           {!devices.length?<p className="cert-muted">Varlık numarası girilmiş cihazlar burada görünür.</p>:<div className="cert-device-list">{devices.map(d=>{
             const selectedNow=selected.includes(d.id),cert=baseCerts.find(c=>c.id===d.id)?.cert;
             return <div key={d.id} className={'cert-device-wrap'+(selectedNow?' selected':'')}>
-              <label className={'cert-device'+(selectedNow?' selected':'')}><input type="checkbox" disabled={busy} checked={selectedNow} onChange={e=>setSelected(prev=>e.target.checked?[...prev,d.id]:prev.filter(id=>id!==d.id))}/><span><strong>{d.asset}</strong><small>{categoryFor(record,d)} · {dateText(d.date||record.date)}</small></span>{cert&&<small className={cert.missing||cert.invalid?'cert-warn':'cert-ok'}>{cert.missing||cert.invalid?'Kontrol gerekli':'Ölçümler tam'}</small>}</label>
+              <label className={'cert-device'+(selectedNow?' selected':'')}><input type="checkbox" disabled={busy} checked={selectedNow} onChange={e=>setSelected(prev=>e.target.checked?[...prev,d.id]:prev.filter(id=>id!==d.id))}/><span><strong>{d.asset}</strong><small>{categoryFor(record,d)} · {dateText(d.date||record.date)}</small></span>{cert&&<small className={cert.missing||cert.invalid||cert.toleranceMissing||certificateHasTD(cert)?'cert-warn':'cert-ok'}>{cert.missing||cert.invalid||cert.toleranceMissing?'Kontrol gerekli':certificateHasTD(cert)?'TD · Tolerans dışı':'Ölçümler tam'}</small>}</label>
               {cert&&<details className="cert-device-details"><summary>Cihaza özel bilgileri düzenle</summary><div className="cert-subfields">{[['location','Bulunduğu yer','Kullanım yeri'],['manufacturer','İmalatçı','Marka'],['model','Model','Model'],['range','Ölçüm aralığı','Çalışma aralığı'],['resolution','Çözünürlük','Çözünürlük'],['reference','Referans cihaz','Referans']].map(([k,label,field])=><label className="field" key={k}><span>{label}</span><input disabled={busy} value={deviceOverrides[d.id]?.[k]??cert.fields.find(f=>f[0]===field)?.[1]??''} onChange={e=>setDeviceOverrides(prev=>({...prev,[d.id]:{...prev[d.id],[k]:e.target.value}}))}/></label>)}</div></details>}
             </div>
           })}</div>}
@@ -171,6 +170,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
         <h2>Çıktı</h2><div className="cert-total"><strong>{chosen.length}</strong><span>seçili cihaz</span></div>
         <p className="cert-muted">{configured?`${firm} · ${categoryLabel} · ${signed?'İmzalı görsel':'Taslak'}`:'Firma ve föy seç.'}</p>
         {warningCount>0&&<div className="cert-note"><AlertCircle size={17}/><span>{warningCount} cihazda eksik veya geçersiz ölçüm/tolerans var.</span></div>}
+        {tdCount>0&&<div className="cert-note"><AlertCircle size={17}/><span>{tdCount} cihaz tolerans dışı. PDF adlarına -TD eklenir; sınırı aşan sapma hücreleri kırmızı olur.</span></div>}
         {incompleteMetadata>0&&<div className="cert-note"><AlertCircle size={17}/><span>{incompleteMetadata} cihazda teknik bilgi veya çevre şartları eksik. İmzasız taslak alabilirsin.</span></div>}
         <button type="button" className="secondary" disabled={!available} onClick={()=>setShowPreview(v=>!v)}><Eye size={17}/>{showPreview?'Önizlemeyi kapat':'Sertifikaları önizle'}</button>
         <button type="button" className="primary" disabled={!available} onClick={()=>generate('pdf')}><Download size={17}/>{busy?'Hazırlanıyor…':chosen.length===1?'PDF oluştur':'Birleşik PDF oluştur'}</button>

@@ -33,17 +33,20 @@ export function toleranceText(value){
   const parsed=parseMeasurement(raw);
   return parsed&&parsed.n>=0?'±'+raw.replace(/^\+/,'').replace('.',','):null;
 }
+// Kırmızı hücre ve TD dosya adı aynı sayısal sınır kontrolünü kullanır.
+export function isDeviationOutOfTolerance(value,tolerance){
+  const delta=parseMeasurement(value);
+  const limit=parseMeasurement(str(tolerance).trim().replace(/^±\s*/,''));
+  return !!(delta&&limit&&limit.n>=0&&Math.abs(delta.n)>limit.n);
+}
+export function certificateHasTD(cert){
+  return (cert.sections||[]).some(section=>section.rows.some(row=>isDeviationOutOfTolerance(row[3],row[4])));
+}
 const display=v=>has(v)?str(v):'—';
 const decimalDisplay=v=>parseMeasurement(v)?str(v).replace('.',','):display(v);
 export function locationFor(asset,locations={}){
   const code=str(asset).toUpperCase().trim();
   return locations[code]||locations[code.split('-')[0]]||'';
-}
-export function dateNextYear(value){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(str(value)))return '';
-  const [y,m,d]=value.split('-').map(Number);
-  const maxDay=new Date(Date.UTC(y+1,m,0)).getUTCDate();
-  return dateText([y+1,String(m).padStart(2,'0'),String(Math.min(d,maxDay)).padStart(2,'0')].join('-'));
 }
 export function environmentFor(values={}){
   const result=[];
@@ -97,21 +100,19 @@ export function certificateFor(record,device,options){
    asset:str(device.asset).trim(),firm:options.firm,category,procedure:'Doğrulama',unit:'°C',
    source:str(record.title),fields,sections:[{title:'Termometre göstergesi',headers:['Ölçüm bölgesi','Referans (°C)','Gösterge (°C)','Sapma (°C)','Tolerans (°C)'],rows:results}],
    missing,invalid,measured,toleranceMissing,method,procedureText:procedure,environment,deviceType:choose('deviceType'),
-   emissivity:dual?choose('emissivity'):'',distance:dual?choose('distance'):'',nextDate:options.nextYear?dateNextYear(date):'',receiptDate:dateText(batch.receiptDate||(options.firm==='Kerman'?date:'')),metadataComplete:!!(customer&&place&&manufacturer&&model&&range&&resolution&&reference&&procedure&&method&&environment.every(e=>e.valid&&has(e.uncertainty))),
+   emissivity:dual?choose('emissivity'):'',distance:dual?choose('distance'):'',receiptDate:dateText(batch.receiptDate||(options.firm==='Kerman'?date:'')),metadataComplete:!!(customer&&place&&manufacturer&&model&&range&&resolution&&reference&&procedure&&method&&environment.every(e=>e.valid&&has(e.uncertainty))),
    notes:[...(has(record.notes)?[['Genel not',str(record.notes)]]:[]),...(has(device.notes)?[['Cihaz açıklaması',str(device.notes)]]:[])],
   };
 }
-// Tekli PDF ve ZIP içindeki belgeler yalnızca varlık numarasıyla adlandırılır.
-export const certificateFilename=cert=>{
- const name=cert.asset.replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^\.+/,'').slice(0,80)||'cihaz';
- return name+'.pdf';
-};
+// Tekli PDF ve ZIP içindeki belgeler cihaz koduyla, sınır aşımında -TD ile adlandırılır.
+const safeAsset=cert=>cert.asset.replace(/[^\p{L}\p{N}._-]+/gu,'-').replace(/^\.+/,'').slice(0,80)||'cihaz';
+export const certificateFilename=cert=>safeAsset(cert)+(certificateHasTD(cert)?'-TD':'')+'.pdf';
 export function certificateZipFilenames(certs){
- const names=certs.map(certificateFilename),seen=new Set();
- for(const name of names){
-  const key=name.toLowerCase();
-  if(seen.has(key))throw Error('Aynı PDF adı birden fazla cihazda oluşuyor: '+name+'. Her cihaz kodu benzersiz olmalıdır.');
-  seen.add(key);
+ const names=certs.map(certificateFilename),seen=new Set(),seenAssets=new Set();
+ for(let i=0;i<names.length;i++){
+  const name=names[i],key=name.toLowerCase(),asset=safeAsset(certs[i]).toLowerCase();
+  if(seen.has(key)||seenAssets.has(asset))throw Error('Aynı PDF adı birden fazla cihazda oluşuyor: '+name+'. Her cihaz kodu benzersiz olmalıdır.');
+  seen.add(key);seenAssets.add(asset);
  }
  return names;
 }
