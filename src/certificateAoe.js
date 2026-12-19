@@ -1,4 +1,5 @@
 import {SCALE_PROFILES,capacityGrams} from './deviceHelpers.js';
+import {AOE_CATALOG,AOE_REFERENCE_SETS,catalogDevice} from './aoeCatalog.js';
 // AOE örneklerinin değişmeyen prosedür / metot metinleri. Gerçek kütle
 // sertifikası numaraları ve ölçüm şartları örnekten kopyalanmaz.
 const KERMAN={procedure:'Referans M1 sınıfı kütleler ile karşılaştırma yöntemine göre ölçümler yapılmıştır.',method:'T-16 Terazi Doğrulama Talimatı'};
@@ -33,6 +34,12 @@ export const AOE_SCALE_PACKAGES=SCALE_PROFILES.map(p=>({
   label:packageCapacity(p)+' g · '+p.resolution+' · Min '+p.min+' g',
   points:[p.min,...p.loads.slice(1)].map(gramNumber).filter(n=>n!==null),
 }));
+// Additional equipment ranges explicitly documented by the verification examples.
+const extraPackages=AOE_CATALOG.filter((e,i,all)=>all.findIndex(v=>v.capacity===e.capacity&&normalizedResolution(v.resolution)===normalizedResolution(e.resolution))===i)
+  .filter(e=>!AOE_SCALE_PACKAGES.some(p=>p.capacity===e.capacity&&normalizedResolution(p.resolution)===normalizedResolution(e.resolution)))
+  .map(e=>({id:e.capacity+':'+normalizedResolution(e.resolution),capacity:e.capacity,resolution:e.resolution,range:e.capacity+' g',label:e.capacity+' g · '+e.resolution+' · Belge örneği',points:e.points.map(([n])=>n)}));
+export const AOE_AVAILABLE_PACKAGES=[...AOE_SCALE_PACKAGES,...extraPackages];
+export const aoePackageIdFor=(range,resolution)=>range&&resolution?AOE_AVAILABLE_PACKAGES.find(p=>p.capacity===capacityGrams(gramField(range))&&normalizedResolution(p.resolution)===normalizedResolution(resolution))?.id||'':'';
 export function matchAoePackage(measurements,{range='',resolution=''}={}){
   const points=[gramNumber(measurements?.[0]?.ref),gramNumber(measurements?.[1]?.ref)];
   const capacity=String(range).trim()?capacityGrams(gramField(range)):null;
@@ -46,5 +53,57 @@ export function matchAoePackage(measurements,{range='',resolution=''}={}){
     autoId:candidates.length===1?candidates[0].id:'',
     candidateIds:candidates.map(p=>p.id),partialIds:partial.map(p=>p.id),
     state:!complete?'incomplete':candidates.length===1?'matched':candidates.length>1?'ambiguous':'unmatched'
+  };
+}
+
+
+// Use the old calibration table and documented validation pairs separately.
+// Known device identity takes precedence over a speculative capacity based on test weights.
+const unanimous=(list,key)=>{
+  if(!list.length)return '';
+  const values=list.map(e=>String(e[key]??'').trim());
+  return values.every(v=>v&&v.toUpperCase()===values[0].toUpperCase())?values[0]:'';
+};
+const capacityOf=v=>capacityGrams(gramField(v));
+const profileMatches=(entry,range,resolution)=>
+  (!range||entry.capacity===capacityOf(range))&&(!resolution||normalizedResolution(entry.resolution)===normalizedResolution(resolution));
+export function suggestAoe(device,firm,{range='',resolution=''}={}){
+  const points=[0,1].map(i=>gramNumber(device.measurements?.[i]?.ref));
+  const complete=points.every(n=>n!==null)&&points[0]!==points[1];
+  const known=catalogDevice(device.asset);
+  const compatible=entry=>profileMatches(entry,range,resolution)&&points.every(n=>n===null||n<=entry.capacity);
+  const knownUsable=known&&compatible(known);
+  const photo=matchAoePackage(device.measurements,{range,resolution});
+  const photoProfile=AOE_SCALE_PACKAGES.find(p=>p.id===photo.autoId);
+  const pairExamples=complete?AOE_CATALOG.filter(e=>compatible(e)&&points.every(n=>e.points.some(([p])=>p===n))):[];
+  const pairProfiles=new Set(pairExamples.map(e=>e.capacity+':'+normalizedResolution(e.resolution)));
+  const pairProfile=pairProfiles.size===1?pairExamples[0]:null;
+  const selected=knownUsable?known:photoProfile||pairProfile;
+  const resolvedRange=range||(selected?selected.capacity+' g':'');
+  const resolvedResolution=resolution||(selected?.resolution||'');
+  const hasProfile=!!(resolvedRange&&resolvedResolution);
+  const examples=hasProfile?AOE_CATALOG.filter(e=>profileMatches(e,resolvedRange,resolvedResolution)):[]; 
+  const firmExamples=examples.filter(e=>e.firm===firm);
+  // Never reuse a tolerance from a different load or a different company.
+  const toleranceFor=point=>{
+    if(point===null)return '';
+    const own=knownUsable&&known.firm===firm?known.points.find(([n])=>n===point):null;
+    if(own)return own[1];
+    const limits=new Set(firmExamples.flatMap(e=>e.points.filter(([n])=>n===point).map(([,t])=>t)));
+    return limits.size===1?[...limits][0]:'';
+  };
+  const sameKnown=knownUsable&&hasProfile&&profileMatches(known,resolvedRange,resolvedResolution);
+  const suggestedModel=sameKnown?known.model:unanimous(examples,'model');
+  const suggestedManufacturer=sameKnown?known.manufacturer:unanimous(examples,'manufacturer');
+  return {
+    range:resolvedRange,resolution:resolvedResolution,
+    manufacturer:suggestedManufacturer,model:suggestedModel,
+    reference:AOE_REFERENCE_SETS[firm]||'',
+    tolerance1:toleranceFor(points[0]),tolerance2:toleranceFor(points[1]),
+    source:sameKnown?'device':photoProfile?'table':pairProfile?'certificate':hasProfile?'explicit':'unknown',
+    asset:sameKnown?known.asset:'',
+    exampleAssets:(sameKnown?[known]:examples).map(e=>e.asset),
+    conflict:!!(known&&!knownUsable),
+    referenceSuggested:!!AOE_REFERENCE_SETS[firm]
   };
 }

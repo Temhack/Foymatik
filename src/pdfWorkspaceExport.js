@@ -1,5 +1,5 @@
 import {renderPdfPage} from './pdfEngine.js';
-import {paintEdit} from './pdfEditing.js';
+import {paintEdits} from './pdfEditing.js';
 import {normalizeRotation,rotatedSize,fileStem,regionsToGrid} from './pdfWorkspace.js';
 export function canvasBlob(canvas,mime='image/png',quality){
   return new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Sayfa görseli oluşturulamadı.')),mime,quality));
@@ -11,7 +11,7 @@ export async function exportPageCanvas(sources,entry,edits,scale=3){
   const original=rendered.canvas;
   try{
     const ctx=original.getContext('2d');ctx.save();ctx.scale(rendered.scale,rendered.scale);
-    edits.forEach(e=>paintEdit(ctx,e));ctx.restore();
+    paintEdits(ctx,edits);ctx.restore();
     const angle=normalizeRotation(entry.rotation);
     const size=rotatedSize(rendered.viewport.width,rendered.viewport.height,angle);
     if(!angle)return {canvas:original,...size};

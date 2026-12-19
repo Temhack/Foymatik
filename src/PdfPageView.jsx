@@ -1,7 +1,7 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowUp,ArrowDown,GripVertical,RotateCcw,RotateCw,Trash2,ScanText,LoaderCircle,Check,X,Settings2} from 'lucide-react';
 import {renderPdfPage,drawPreview} from './pdfEngine.js';
-import {sampleBackground,FONTS,clamp,regionBetween} from './pdfEditing.js';
+import {sampleBackground,FONTS,clamp,regionBetween,moveTextRegion} from './pdfEditing.js';
 import {effectiveRegions,rotatedSize,normalizeRotation} from './pdfWorkspace.js';
 
 const EMPTY=[];
@@ -21,9 +21,10 @@ function InlineEditor({draft,onUpdate,onApply,onCancel,onRestore,modified,style}
     </div>}
   </div>;
 }
-export default function PdfPageView({entry,index,total,source,edits=EMPTY,ocr=EMPTY,ocrDone,mode,zoom,locked,draft,searchHits=EMPTY,dropTarget,onRegions,onEdit,onUpdate,onApply,onCancel,onRestore,onRotate,onDelete,onMove,onDragStart,onDragEnd,onDragOver,onDrop,onOcr,onStatus}){
-  const root=useRef(null),shell=useRef(null),canvas=useRef(null),drag=useRef(null);
+export default function PdfPageView({entry,index,total,source,edits=EMPTY,ocr=EMPTY,ocrDone,mode,zoom,locked,draft,searchHits=EMPTY,dropTarget,onRegions,onMoveText,onEdit,onUpdate,onApply,onCancel,onRestore,onRotate,onDelete,onMove,onDragStart,onDragEnd,onDragOver,onDrop,onOcr,onStatus}){
+  const root=useRef(null),shell=useRef(null),canvas=useRef(null),drag=useRef(null),textDrag=useRef(null);
   const [near,setNear]=useState(index<2),[rendered,setRendered]=useState(null),[rendering,setRendering]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[region,setRegion]=useState(null);
+  const [moving,setMoving]=useState(null);
   const active=draft?.pageId===entry.id;
   const shouldRender=near||active;
   useEffect(()=>{
@@ -42,8 +43,8 @@ export default function PdfPageView({entry,index,total,source,edits=EMPTY,ocr=EM
     }).catch(e=>{if(!cancelled)setError(e.message||'Sayfa açılamadı.');}).finally(()=>{if(!cancelled)setRendering(false);});
     return()=>{cancelled=true;task?.cancel();if(result)result.canvas.width=result.canvas.height=0;};
   },[shouldRender,source,entry.n,retry,onRegions,entry.id]);
-  useLayoutEffect(()=>{if(shouldRender&&rendered?.canvas.width&&canvas.current)drawPreview(canvas.current,rendered,edits);},[rendered,edits,shouldRender]);
-  const size=rotatedSize(entry.width,entry.height,entry.rotation),items=effectiveRegions(rendered?.items||EMPTY,ocr,edits);
+  useLayoutEffect(()=>{if(shouldRender&&rendered?.canvas.width&&canvas.current)drawPreview(canvas.current,rendered,moving?edits.map(e=>e.id===moving.id?moving:e):edits);},[rendered,edits,moving,shouldRender]);
+  const size=rotatedSize(entry.width,entry.height,entry.rotation),items=effectiveRegions(rendered?.items||EMPTY,ocr,moving?edits.map(e=>e.id===moving.id?moving:e):edits);
   const angle=normalizeRotation(entry.rotation);
   function select(item){
     if(locked||!rendered||!rendered.canvas.width)return;
@@ -63,6 +64,36 @@ export default function PdfPageView({entry,index,total,source,edits=EMPTY,ocr=EM
     if(angle===180)return {x:entry.width-x,y:entry.height-y};
     if(angle===270)return {x:entry.width-y,y:x};
     return {x,y};
+  }
+  function startText(e,item){
+    if(locked||active||e.button!==0||!edits.some(v=>v.id===item.id))return;
+    e.stopPropagation();
+    textDrag.current={item,start:point(e),clientX:e.clientX,clientY:e.clientY,pointerId:e.pointerId,next:null};
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function moveText(e){
+    const d=textDrag.current;if(!d||d.pointerId!==e.pointerId)return;
+    if(!d.next&&Math.hypot(e.clientX-d.clientX,e.clientY-d.clientY)<4)return;
+    e.preventDefault();e.stopPropagation();
+    const p=point(e),next=moveTextRegion(d.item,p.x-d.start.x,p.y-d.start.y,entry);
+    d.next=next;setMoving(next);
+  }
+  function endText(e,item){
+    const d=textDrag.current;
+    if(d?.pointerId===e.pointerId){
+      textDrag.current=null;setMoving(null);e.stopPropagation();
+      if(d.next){e.preventDefault();onMoveText(entry,d.item,d.next);return;}
+    }
+    if(e.pointerType==='touch')select(item);
+  }
+  function cancelText(){textDrag.current=null;setMoving(null);}
+  function keyText(e,item){
+    if(locked||active||!edits.some(v=>v.id===item.id))return;
+    const arrows={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    const direction=arrows[e.key];if(!direction)return;
+    e.preventDefault();e.stopPropagation();
+    const step=e.shiftKey?10:1,r=angle*Math.PI/180,dx=direction[0]*step,dy=direction[1]*step;
+    onMoveText(entry,item,moveTextRegion(item,dx*Math.cos(r)+dy*Math.sin(r),-dx*Math.sin(r)+dy*Math.cos(r),entry));
   }
   function start(e){
     if(mode!=='region'||locked||!rendered||e.button!==0)return;
@@ -94,7 +125,7 @@ export default function PdfPageView({entry,index,total,source,edits=EMPTY,ocr=EM
         <div className={'pdf-page-shell '+(mode==='region'?'region-mode':'')} style={{aspectRatio:size.width+'/'+size.height}} ref={shell} onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={()=>{drag.current=null;setRegion(null);}}>
           {shouldRender&&rendered?.canvas.width>0?<div className="pdf-paper-stage" style={{width:entry.width/size.width*100+'%',height:entry.height/size.height*100+'%',transform:'translate(-50%, -50%) rotate('+angle+'deg)'}}>
             <canvas ref={canvas} aria-label={'PDF sayfa '+(index+1)}/>
-            {mode==='text'&&items.map(item=><button key={item.id} className={'pdf-text-box '+(edits.some(e=>e.id===item.id)?'changed ':'')+(searchHits.includes(item.id)?'search-hit ':'')+(active&&draft.id===item.id?'selected':'')} type="button" title={item.text||item.original||'Boş alan'} aria-label={'Metni düzenle: '+(item.text||item.original||'Boş alan')} style={boxStyle(item)} onDoubleClick={()=>select(item)} onPointerUp={e=>{if(e.pointerType==='touch')select(item)}} onClick={e=>{if(e.detail===0)select(item)}}/>)}
+            {mode==='text'&&items.map(item=><button key={item.id} className={'pdf-text-box '+(edits.some(e=>e.id===item.id)?'changed ':'')+(searchHits.includes(item.id)?'search-hit ':'')+(active&&draft.id===item.id?'selected ':'')+(moving?.id===item.id?'moving':'')} type="button" title={(item.text||item.original||'Boş alan')+(edits.some(e=>e.id===item.id)?' · Sürükleyerek taşı / çift tıklayarak düzenle':'')} aria-label={'Metni düzenle: '+(item.text||item.original||'Boş alan')} style={boxStyle(item)} onDoubleClick={()=>select(item)} onPointerDown={e=>startText(e,item)} onPointerMove={moveText} onPointerUp={e=>endText(e,item)} onPointerCancel={cancelText} onKeyDown={e=>keyText(e,item)} onClick={e=>{if(e.detail===0)select(item)}}/>)}
             {region&&<div className="pdf-region-box" style={boxStyle(region)}/>}
             {active&&<InlineEditor key={draft.id} draft={draft} style={editorStyle(draft)} onUpdate={onUpdate} onApply={onApply} onCancel={onCancel} onRestore={onRestore} modified={edits.some(e=>e.id===draft.id)}/>}
           </div>:<div className="pdf-page-placeholder">{error?<><span>Sayfa görüntülenemedi: {error}</span><button className="secondary" onClick={()=>setRetry(i=>i+1)}>Yeniden dene</button></>:rendering?<><LoaderCircle size={20} className="pdf-spin"/> Sayfa yükleniyor…</>:'Sayfa '+(index+1)}</div>}

@@ -46,13 +46,35 @@ export function sampleBackground(ctx,box,scale) {
     return '#'+channels.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
   } catch { return '#ffffff'; }
 }
-export function paintEdit(ctx,edit) {
+// The original PDF's glyph region is immutable even after repeated moves.
+// The current rectangle is a separate destination, in PDF viewport coordinates.
+export function sourceTextRect(item){
+  return item.sourceRect||{x:item.x,y:item.y,w:item.w,h:item.h,angle:item.angle||0,background:item.background||'#ffffff'};
+}
+export function moveTextRegion(item,dx,dy,page){
+  const c=Math.cos(item.angle||0),s=Math.sin(item.angle||0);
+  const xs=[0,item.w*c,-item.h*s,item.w*c-item.h*s],ys=[0,item.w*s,item.h*c,item.w*s+item.h*c];
+  const within=(pos,min,max)=>min<=max?clamp(pos,min,max):pos;
+  return {...item,sourceRect:sourceTextRect(item),
+    x:within(item.x+dx,-Math.min(...xs),page.width-Math.max(...xs)),
+    y:within(item.y+dy,-Math.min(...ys),page.height-Math.max(...ys))};
+}
+function cover(ctx,box,kind,background){
+  const pad=kind==='text'?.45:0;
+  ctx.save();ctx.translate(box.x,box.y);ctx.rotate(box.angle||0);ctx.fillStyle=background||'#ffffff';
+  ctx.fillRect(-pad,-pad,box.w+2*pad,box.h+2*pad);ctx.restore();
+}
+export function eraseEditedSource(ctx,edit){
+  const source=sourceTextRect(edit);
+  cover(ctx,source,edit.kind,source.background||edit.background);
+  const moved=Math.abs(edit.x-source.x)>.001||Math.abs(edit.y-source.y)>.001;
+  // Maintain the old background formatting when the replacement stays in place.
+  if(!moved&&(edit.w!==source.w||edit.h!==source.h||(edit.background||'#ffffff')!==(source.background||'#ffffff')))cover(ctx,edit,edit.kind,edit.background);
+}
+export function paintReplacement(ctx,edit){
   const {x,y,w,h,angle=0}=edit;
   const pad=edit.kind==='text'?.45:0;
-  ctx.save();
-  ctx.translate(x,y);ctx.rotate(angle);
-  ctx.fillStyle=edit.background||'#ffffff';
-  ctx.fillRect(-pad,-pad,w+2*pad,h+2*pad);
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);
   const lines=String(edit.text??'').split(/\r?\n/);
   const fontSize=clamp(Number(edit.fontSize)||10,1,Math.max(1,h*3));
   const family=FONTS.find(f=>f.id===edit.family)?.css||FONTS[0].css;
@@ -71,4 +93,6 @@ export function paintEdit(ctx,edit) {
   lines.forEach((line,i)=>ctx.fillText(line,tx,baseline+i*size*1.15));
   ctx.restore();
 }
+export function paintEdit(ctx,edit){eraseEditedSource(ctx,edit);paintReplacement(ctx,edit);}
+export function paintEdits(ctx,edits){edits.forEach(edit=>eraseEditedSource(ctx,edit));edits.forEach(edit=>paintReplacement(ctx,edit));}
 export const pageEdits = (edits,page)=>edits.filter(e=>e.page===page);

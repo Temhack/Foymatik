@@ -1,5 +1,5 @@
 import {locationFor,resolveCertificateLocation,normalizedAsset} from './certificateLocations.js';
-import {templateFor,gramField,matchAoePackage,AOE_SCALE_PACKAGES} from './certificateAoe.js';
+import {templateFor,gramField,matchAoePackage,suggestAoe} from './certificateAoe.js';
 export {locationFor};
 // Doğrulama belgeleri yalnızca föyde gerçekten kaydedilmiş ölçümleri kullanır.
 export const FIRMS=['Kerman','Metroloji'];
@@ -70,9 +70,12 @@ export function certificateFor(record,device,options){
   const defaults=options.defaults||{}, batch=options.batch||{}, group=options.groups?.[category]||{}, local=options.deviceOverride||{};
   const tpl=templateFor(options.firm,category,defaults);
   const choose=(key,...fallback)=>Object.hasOwn(local,key)?str(local[key]).trim():Object.hasOwn(group,key)?str(group[key]).trim():[...fallback,tpl[key]].find(has)||'';
+  const allowAuto=key=>!Object.hasOwn(local,key)&&!Object.hasOwn(group,key);
+  const explicitRange=choose('range',device.range),explicitResolution=choose('resolution',device.resolution);
+  const suggested=aoe?suggestAoe(device,options.firm,{range:explicitRange,resolution:explicitResolution}):null;
   const aoeExtra=aoe&&rows.slice(2).some(r=>has(r?.reading));
   if(aoeExtra)invalid++;
-  const toleranceAt=i=>aoe?toleranceText(choose('tolerance'+(i+1))):toleranceText(options.tolerance??'2');
+  const toleranceAt=i=>aoe?toleranceText(choose('tolerance'+(i+1),suggested?.['tolerance'+(i+1)])):toleranceText(options.tolerance??'2');
   const results=indices.map(i=>{
     const {ref,reading}=rows[i]||{};
     if(!has(ref)||!has(reading))missing++;
@@ -84,18 +87,14 @@ export function certificateFor(record,device,options){
     return [aoe?(has(ref)?decimalDisplay(ref)+' g Ölçümü':'Ölçüm '+(i+1)):dual&&i>=2?'Infrared (lazer) ölçümü':'Saplama prob ölçümü',decimalDisplay(ref),decimalDisplay(reading),display(deviation(ref,reading)),display(tol)];
   });
   // Kullanıcının föy verileri mevcutsa şablon değerini ezebilir; boş olanlar onaylanabilir örnekten gelir.
-  const manufacturer=choose('manufacturer',device.brand&&!modelFromBrand(device.brand)?device.brand:device.brand?.split(/\s+/)[0]);
-  const model=choose('model',modelFromBrand(device.brand));
-  const originalRange=choose('range',device.range),originalResolution=choose('resolution',device.resolution);
-  const aoePackage=aoe?matchAoePackage(rows,{range:originalRange,resolution:originalResolution}):null;
-  const inferred=aoePackage&&AOE_SCALE_PACKAGES.find(p=>p.id===aoePackage.autoId);
-  // El ile silinen alan bile otomatik öneriyle yeniden doldurulmaz.
-  const allowAuto=key=>!Object.hasOwn(local,key)&&!Object.hasOwn(group,key);
-  const range=aoe?gramField(originalRange||((allowAuto('range')&&inferred)?inferred.range:'')):originalRange;
-  const resolution=aoe?gramField(originalResolution||((allowAuto('resolution')&&inferred)?inferred.resolution:'')):originalResolution;
+  const manufacturer=choose('manufacturer',device.brand&&!modelFromBrand(device.brand)?device.brand:device.brand?.split(/\s+/)[0],suggested?.manufacturer);
+  const model=choose('model',modelFromBrand(device.brand),suggested?.model);
+  const range=aoe?gramField(explicitRange||((allowAuto('range')&&suggested)?suggested.range:'')):explicitRange;
+  const resolution=aoe?gramField(explicitResolution||((allowAuto('resolution')&&suggested)?suggested.resolution:'')):explicitResolution;
+  const aoePackage=aoe?matchAoePackage(rows,{range,resolution}):null;
   const customer=valueOr(batch.customer,valueOr(record.customer,defaults.customer));
   const place=resolveCertificateLocation(device,options);
-  const reference=choose('reference',device.reference,record.reference);
+  const reference=choose('reference',device.reference,record.reference,tpl.reference,suggested?.reference);
   const procedure=choose('procedure'),method=choose('method');
   const date=valueOr(device.date,record.date);
   const environment=environmentFor(options.environment);
@@ -116,7 +115,7 @@ export function certificateFor(record,device,options){
   return {
    asset:str(device.asset).trim(),firm:options.firm,category,procedure:'Doğrulama',unit,
    source:str(record.title),fields,sections:[{title:aoe?'Terazi göstergesi':'Termometre göstergesi',headers:['Ölçüm bölgesi',...['Referans','Gösterge','Sapma','Tolerans'].map(v=>v+' ('+unit+')')],rows:results}],
-   missing,invalid,measured,toleranceMissing,invalidTolerance,aoeExtra,aoePackage,method,procedureText:procedure,environment,deviceType:choose('deviceType'),
+   missing,invalid,measured,toleranceMissing,invalidTolerance,aoeExtra,aoePackage,aoeSuggestion:suggested,method,procedureText:procedure,environment,deviceType:choose('deviceType'),
    emissivity:dual?choose('emissivity'):'',distance:dual?choose('distance'):'',receiptDate:dateText(batch.receiptDate||(options.firm==='Kerman'?date:'')),metadataComplete:metadataMissing.length===0,metadataMissing,locationMissing:!has(place),
    notes:[...(has(record.notes)?[['Genel not',str(record.notes)]]:[]),...(has(device.notes)?[['Cihaz açıklaması',str(device.notes)]]:[])],
   };

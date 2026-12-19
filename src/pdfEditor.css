@@ -111,3 +111,6 @@
 .pdf-order-chip svg{color:var(--gold-accent)}.pdf-order-chip:hover,.pdf-order-chip.drop-target{background:#392b18;border-color:#d9b96f;color:var(--gold-strong)}.pdf-order-chip:active{cursor:grabbing}.pdf-order-rotation{font-size:10px;color:var(--gold-accent)}
 .pdf-page-card{scroll-margin-top:185px}
 @media(max-width:850px){.pdf-page-card{scroll-margin-top:10px}}
+
+/* Edited values can be moved in text mode, including touch and keyboard. */
+.pdf-text-box.changed{cursor:move;touch-action:none;border:1px dashed #b6934bc0!important;background:#e9c66312!important}.pdf-text-box.changed:hover,.pdf-text-box.changed:focus-visible,.pdf-text-box.changed.moving{outline:1px solid #b68b32;outline-offset:1px;background:#e9c66335!important;z-index:2}.pdf-text-box.moving{cursor:grabbing!important}

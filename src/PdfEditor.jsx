@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowLeft,FileUp,FilePenLine,MousePointer2,SquareDashed,Undo2,Download,ZoomIn,ZoomOut,ShieldCheck,AlertCircle,FileText,LoaderCircle,Plus,Scissors,FileArchive,FileImage,FileSpreadsheet,ScanText,Search,X,Merge,ChevronRight,Check,GripVertical} from 'lucide-react';
 import {openPdf,extractPdfRegions} from './pdfEngine.js';
-import {clamp,outputName} from './pdfEditing.js';
+import {clamp,outputName,sourceTextRect} from './pdfEditing.js';
 import {movePage,normalizeRotation,parseSplitRanges,effectiveRegions,matchRegions,fileStem} from './pdfWorkspace.js';
 import {exportWorkspacePDF,splitWorkspace,exportWorkspaceImages,exportWorkspaceExcel} from './pdfWorkspaceExport.js';
 import PdfPageView from './PdfPageView.jsx';
@@ -82,7 +82,7 @@ export default function PdfEditor({onFile,onBack,onClearFile}){
     if(working.current)return;
     // Apply a previous open edit before opening the new one.
     if(draftRef.current&&draftRef.current.pageId!==entry.id)applyDraft();
-    syncDraft({...item,pageId:entry.id,initial:{...item}});
+    syncDraft({...item,sourceRect:sourceTextRect(item),pageId:entry.id,initial:{...item}});
     setMode('text');setStatus('');
   }
   function updateDraft(patch){if(draftRef.current)syncDraft({...draftRef.current,...patch});}
@@ -92,11 +92,17 @@ export default function PdfEditor({onFile,onBack,onClearFile}){
     if(!entry||working.current)return;
     const {initial,pageId,...rest}=current;
     const ready={...rest,text:String(rest.text??''),fontSize:clamp(Number(rest.fontSize)||10,.5,200),w:clamp(Number(rest.w)||1,1,entry.width),h:clamp(Number(rest.h)||1,1,entry.height)};
-    const fields=['text','fontSize','w','h','color','background','family','bold','italic','align'];
+    const fields=['text','fontSize','x','y','w','h','color','background','family','bold','italic','align'];
     if(ready.kind!=='manual'&&fields.every(k=>ready[k]===initial[k]))return;
     const list=edits[pageId]||EMPTY;
     if(ready.kind==='manual'&&list.some(e=>e.id===ready.id)&&fields.every(k=>ready[k]===initial[k]))return;
     remember(pages,{...edits,[pageId]:[...list.filter(e=>e.id!==ready.id),ready]});setStatus('Metin değişikliği uygulandı.');
+  }
+  function moveText(entry,item,next){
+    if(locked||!edits[entry.id]?.some(e=>e.id===item.id))return;
+    if(Math.abs(item.x-next.x)<.001&&Math.abs(item.y-next.y)<.001)return;
+    remember(pages,{...edits,[entry.id]:edits[entry.id].map(e=>e.id===item.id?next:e)});
+    setStatus('Metin taşındı. Geri al ile önceki konuma dönebilirsin.');
   }
   function restoreDraft(){
     const current=draftRef.current;if(!current)return;clearDraft();
@@ -174,7 +180,7 @@ export default function PdfEditor({onFile,onBack,onClearFile}){
   const chooseMode=next=>{if(draftRef.current)applyDraft();setMode(next);if(next==='region')setStatus('Sayfada düzenlemek istediğin alanın etrafına kutu çiz.');};
   const searchCount=results?Object.keys(results).length:0;
   return <section className="content pdf-editor">
-    <header className="section-heading pdf-editor-title"><div><h1><FilePenLine size={24}/> PDF Düzenleme <span className="pdf-beta">Beta</span></h1><p>PDF’leri düzenle, birleştir, dönüştür ve cihazında kaydet.</p></div><button className="secondary" onClick={onBack}><ArrowLeft size={16}/> Ana ekran</button></header>
+    <header className="section-heading pdf-editor-title"><div><h1><FilePenLine size={24}/> PDF Düzenleme</h1><p>PDF’leri düzenle, birleştir, dönüştür ve cihazında kaydet.</p></div><button className="secondary" onClick={onBack}><ArrowLeft size={16}/> Ana ekran</button></header>
     <input ref={picker} type="file" multiple accept=".pdf,application/pdf" hidden onChange={e=>loadFiles(e.target.files,false)}/>
     <input ref={appendPicker} type="file" multiple accept=".pdf,application/pdf" hidden onChange={e=>loadFiles(e.target.files,true)}/>
     {error&&<div role="alert" className="pdf-message pdf-error"><AlertCircle size={17}/><span>{error}</span><button aria-label="Hatayı kapat" onClick={()=>setError('')}><X size={16}/></button></div>}
@@ -199,9 +205,9 @@ export default function PdfEditor({onFile,onBack,onClearFile}){
         {results&&<div className="pdf-search-results"><strong>{searchCount?searchCount+' sayfada eşleşme':'Eşleşme bulunamadı'}</strong>{pages.map((p,i)=>results[p.id]&&<button key={p.id} onClick={()=>scrollTo(p.id)}><span>Sayfa {i+1} · {results[p.id].snippet}</span><ChevronRight size={14}/></button>)}</div>}
         {(job||status)&&<div className={'pdf-job-status '+(job?'working':'')} role="status">{job?<LoaderCircle size={15} className="pdf-spin"/>:<Check size={15}/>}<span>{status||job}</span></div>}
       </div>
-      <div className="pdf-stack-hint"><span>{mode==='region'?'Sayfada bir kutu çiz; yazıyı doğrudan o alana ekle.':'Yazıya çift tıkla (telefonda dokun). Sayfalar alt alta; tutamaçtan sürükleyerek sırala.'}</span><span>{pages.length} sayfa</span></div>
+      <div className="pdf-stack-hint"><span>{mode==='region'?'Sayfada bir kutu çiz; yazıyı doğrudan o alana ekle.':'Yazıya çift tıkla (telefonda dokun); kaydettiğin altın çerçeveli metni sürükleyerek taşı.'}</span><span>{pages.length} sayfa</span></div>
       <div className="pdf-page-stack">{pages.map((entry,index)=><PdfPageView key={entry.id} entry={entry} index={index} total={pages.length} source={sources[entry.sourceId]} edits={edits[entry.id]||EMPTY} ocr={ocr[entry.id]||EMPTY} ocrDone={Object.hasOwn(ocr,entry.id)} mode={mode} zoom={zoom} locked={locked} draft={draft?.pageId===entry.id?draft:null} searchHits={results?.[entry.id]?.ids||EMPTY} dropTarget={dropTarget===entry.id&&dragId.current!==entry.id}
-        onRegions={onRegions} onEdit={beginEdit} onUpdate={updateDraft} onApply={applyDraft} onCancel={clearDraft} onRestore={restoreDraft} onRotate={rotate} onDelete={remove} onMove={move} onDragStart={dragStart} onDragEnd={dragEnd} onDragOver={id=>{if(dragId.current)setDropTarget(id)}} onDrop={drop} onOcr={entry=>runOcr([entry])} onStatus={setStatus}/>)}</div>
+        onRegions={onRegions} onMoveText={moveText} onEdit={beginEdit} onUpdate={updateDraft} onApply={applyDraft} onCancel={clearDraft} onRestore={restoreDraft} onRotate={rotate} onDelete={remove} onMove={move} onDragStart={dragStart} onDragEnd={dragEnd} onDragOver={id=>{if(dragId.current)setDropTarget(id)}} onDrop={drop} onOcr={entry=>runOcr([entry])} onStatus={setStatus}/>)}</div>
     </>}
     <details className="pdf-note"><summary><ShieldCheck size={17}/> PDF düzenleme hakkında</summary><p>İşlemler cihazında yapılır. Çalışma bellekten yürütülür; kaydetmeden sekmeyi kapatma. Metni değiştirilen sayfalar ve sıkıştırılmış sayfalar görüntüye dönüştürülür; diğer sayfalar PDF içeriğinden kopyalanır. İmza, form ve belgeye özgü özellikler korunmayabilir. OCR Türkçe ve İngilizce yazıları tanır, hatalı okuyabilir ve sonuçları arama, düzenleme ve Excel aktarımında kullanır; PDF’ye otomatik aranabilir metin katmanı eklemez. Excel aktarımı sayfadaki metin konumlarından tablo tahmin eder. Yalnızca düzenleme yetkin olan belgeleri kullan.</p></details>
     {dialog&&<div className="pdf-dialog-backdrop" onPointerDown={e=>{if(e.target===e.currentTarget)setDialog(null)}}><section className="pdf-dialog" role="dialog" aria-modal="true" aria-label={dialog==='split'?'PDF böl':dialog==='compress'?'PDF sıkıştır':dialog==='convert'?'PDF dönüştür':'OCR'}><header><h2>{dialog==='split'?'PDF böl':dialog==='compress'?'PDF sıkıştır':dialog==='convert'?'PDF dönüştür':'Yazıları tanı (OCR)'}</h2><button className="pdf-icon" aria-label="Pencereyi kapat" onClick={()=>setDialog(null)}><X size={20}/></button></header>

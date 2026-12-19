@@ -4,7 +4,8 @@ import {ArrowLeft, CheckSquare, Download, Eye, FileCheck, FileText, FolderOpen, 
 import {FIRMS,supportsCertificate,categoryFor,toleranceText,certificateFor,validDevices,dateText,environmentFor,certificateHasTD} from './certificateData.js';
 import {exportCertificates,renderCertificatePages} from './certificatePdf.js';
 import {readArtworkSettings,saveArtworkSettings,loadArtworkSettings,clearArtworkProfiles,preferredArtwork,matchingArtwork,validateCertificateDefaults} from './certificateArtwork.js';
-import {templateFor,AOE_TOLERANCE_FIELDS,AOE_SCALE_PACKAGES} from './certificateAoe.js';
+import {templateFor,AOE_TOLERANCE_FIELDS,AOE_AVAILABLE_PACKAGES,aoePackageIdFor} from './certificateAoe.js';
+import {AOE_CATALOG,AOE_REFERENCE_SETS} from './aoeCatalog.js';
 import {resolveCertificateLocation} from './certificateLocations.js';
 import CertificateLocationPicker from './CertificateLocationPicker.jsx';
 import './certificates.css';
@@ -92,7 +93,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
     finally{setBusy(false);}
   }
   const setBatchValue=(k,value)=>setBatch(prev=>({...prev,[k]:value}));
-  const setGroupValue=(kind,k,value)=>setGroups(prev=>({...prev,[kind]:{...prev[kind],[k]:value}}));
+  const setGroupValue=(kind,k,value)=>setGroups(prev=>{const next={...prev[kind]};if(kind==='AOE'&&value==='')delete next[k];else next[k]=value;return {...prev,[kind]:next}});
   const env=environmentFor(environment);
   const autoPlaces=chosen.map(d=>resolveCertificateLocation(d,{defaults,deviceOverride:deviceOverrides[d.id]}));
   const commonAutoPlace=autoPlaces.length&&autoPlaces.every(v=>v===autoPlaces[0])?autoPlaces[0]:'';
@@ -103,11 +104,12 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
     return {...prev,[id]:next};
   });
   const chooseAoePackage=(id,packageId)=>setDeviceOverrides(prev=>{
-    const next={...prev[id]},pack=AOE_SCALE_PACKAGES.find(p=>p.id===packageId);
+    const next={...prev[id]},pack=AOE_AVAILABLE_PACKAGES.find(p=>p.id===packageId);
     if(pack){next.aoePackageId=pack.id;next.range=pack.range;next.resolution=pack.resolution;}
     else{delete next.aoePackageId;delete next.range;delete next.resolution;}
     return {...prev,[id]:next};
   });
+  const resetAoeDevice=id=>setDeviceOverrides(prev=>{const next={...prev[id]};for(const k of ['manufacturer','model','range','resolution','reference','tolerance1','tolerance2','aoePackageId'])delete next[k];return {...prev,[id]:next}});
   const clearDeviceLocation=id=>setDeviceOverrides(prev=>{const next={...prev[id]};delete next.location;return {...prev,[id]:next}});
   const getField=(cert,label)=>{const v=cert.fields.find(f=>f[0]===label)?.[1];return v==='—'?'':v??'';};
   const referencePlaceholder='M1 Sınıfı Kütle Seti — BAYKON\nSeri No: ...\nSertifika No: ...\nİzlenebilirlik: ...';
@@ -135,7 +137,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
           </div>
           <p className="cert-muted">AOE kodlu cihazlar AOE (terazi doğrulama), lazer ölçümü olanlar DT, diğerleri MT olarak hazırlanır. AOE için 2’li föy kullan.</p>
           {configured&&<>{kinds.some(kind=>kind!=='AOE')&&<div className="cert-subfields"><label className="field"><span>Ortak MT / DT toleransı (°C)</span><input inputMode="decimal" value={tolerance} disabled={busy} onChange={e=>setTolerance(e.target.value)}/></label></div>}
-          {aoeCount>0&&<p className="cert-muted">AOE toleranslarını aşağıda iki ölçüm noktası için ayrı ayrı gram cinsinden gir.</p>}
+          {aoeCount>0&&<p className="cert-muted">AOE değerleri geçmiş belgelerden ve ölçüm paketinden cihaz bazında önerilir. Eksik veya farklı toleransları kontrol et.</p>}
           {badTolerance&&<p className="cert-error">Toleransı negatif olmayan bir sayı olarak gir.</p>}</>}
           <div className="cert-artwork">
             <h3>Özel sertifika ayarları / imza ve kaşe</h3>
@@ -156,11 +158,13 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
             const key=firm+'-'+kind,tpl=templateFor(firm,kind,defaults),alternatives=defaults.alternatives[key]||[];
             return <div className="cert-template-block" key={kind}>
               <h3>{kind} · Cihaz ve yöntem bilgileri</h3>
-              {kind==='AOE'&&<p className="cert-muted">İki noktayı 2’li föyden alır. Ölçüm paketleri tablosunda tek eşleşme varsa kapasite ve çözünürlük cihaz bazında otomatik gelir. İmalatçı, model, gerçek referans kütle seti ve toleransları kontrol et veya doldur.</p>}
+              {kind==='AOE'&&<p className="cert-muted">2’li föyün referans değerlerini kullanır. Bilinen varlık kodundan veya ölçüm paketinden kapasite, çözünürlük, imalatçı ve model önerilir; toleranslar firma ve aynı yükteki örneklerden gelir. Ortak bilgileri yalnızca tüm cihazlarda aynı ise doldur.</p>}
               {tpl.source&&<p className="cert-muted">Örnek şablon: {tpl.source}. Föydeki bilgiler önceliklidir. Kullanılan model ve referansı kontrol et; değişiklikler bu gruba uygulanır.</p>}
               {alternatives.length>0&&<label className="field"><span>Örnek model seçimi</span><select disabled={busy} value={groups[kind]?.preset||''} onChange={e=>{const val=e.target.value;setGroups(prev=>({...prev,[kind]:val?{...alternatives[Number(val)-1],preset:val}:{}}))}}><option value="">Varsayılan örnek / föy</option>{alternatives.map((a,i)=><option value={i+1} key={i}>{a.source} · {a.range}</option>)}</select></label>}
-              <div className="cert-subfields">{[...groupFields.map(([k,l])=>[k,kind==='AOE'&&['range','resolution'].includes(k)?l+' (g)':l]),...(kind==='AOE'?AOE_TOLERANCE_FIELDS:[]),...(firm==='Kerman'?[['deviceType','Cihaz tipi (ör. Digital)']]:[]),...(kind==='DT'?[['emissivity','Emisivite'],...(firm==='Kerman'?[['distance','Lazer ölçüm mesafesi']]:[])]:[])].map(([key,label])=><label key={key} className="field"><span>{label}</span>{key==='reference'||key==='procedure'||key==='method'?<textarea rows={key==='reference'?(kind==='AOE'?5:3):2} placeholder={key==='reference'&&kind==='AOE'?referencePlaceholder:undefined} disabled={busy} value={groups[kind]?.[key]??tpl[key]??''} onChange={e=>setGroupValue(kind,key,e.target.value)}/>:<input inputMode={key.startsWith('tolerance')?'decimal':undefined} disabled={busy} value={groups[kind]?.[key]??tpl[key]??''} onChange={e=>setGroupValue(kind,key,e.target.value)}/>}</label>)}</div>
-              {kind==='AOE'&&<p className="cert-muted">Birden fazla referans kütle seti yazacaksan aralarında bir boş satır bırak. Her cihazın toleransını aşağıdaki özel bilgilerden değiştirebilirsin.</p>}
+              <div className="cert-subfields">{[...groupFields.map(([k,l])=>[k,kind==='AOE'&&['range','resolution'].includes(k)?l+' (g)':l]),...(kind==='AOE'?AOE_TOLERANCE_FIELDS:[]),...(firm==='Kerman'?[['deviceType','Cihaz tipi (ör. Digital)']]:[]),...(kind==='DT'?[['emissivity','Emisivite'],...(firm==='Kerman'?[['distance','Lazer ölçüm mesafesi']]:[])]:[])].map(([key,label])=><label key={key} className="field"><span>{label}</span>{key==='reference'||key==='procedure'||key==='method'?<textarea rows={key==='reference'?(kind==='AOE'?5:3):2} placeholder={key==='reference'&&kind==='AOE'?'Firmaya göre örnek kütle seti otomatik gelir':undefined} disabled={busy} value={groups[kind]?.[key]??tpl[key]??''} onChange={e=>setGroupValue(kind,key,e.target.value)}/>:<input placeholder={kind==='AOE'&&['manufacturer','model','range','resolution','tolerance1','tolerance2'].includes(key)?'Cihazdan otomatik':undefined} inputMode={key.startsWith('tolerance')?'decimal':undefined} disabled={busy} value={groups[kind]?.[key]??tpl[key]??''} onChange={e=>setGroupValue(kind,key,e.target.value)}/>}</label>)}</div>
+              {kind==='AOE'&&<><p className="cert-muted">Ortak alanları boş bırakırsan cihaz önerileri kullanılır. Referans kütle setini ve toleransları gerçek ölçüm için doğrula.</p>
+              <details className="aoe-catalog"><summary>AOE örnek belge listesi ({AOE_CATALOG.length} cihaz)</summary><p className="cert-muted">Güncel ölçüm değerleri kopyalanmaz. Örneklerde belirtilen referans cihazları:</p><div className="aoe-reference-list">{Object.entries(AOE_REFERENCE_SETS).map(([f,text])=><div key={f}><b>{f}</b><pre>{text}</pre></div>)}</div>
+              <div className="aoe-catalog-scroll"><table><thead><tr><th>Varlık</th><th>Firma</th><th>İmalatçı</th><th>Model</th><th>Kapasite</th><th>Çözünürlük</th><th>1. yük / tolerans</th><th>2. yük / tolerans</th></tr></thead><tbody>{AOE_CATALOG.map(e=><tr key={e.asset}><td>{e.asset}</td><td>{e.firm}</td><td>{e.manufacturer}</td><td>{e.model||'Belgede boş'}</td><td>{e.capacity} g</td><td>{e.resolution}</td>{e.points.map(([load,tol])=><td key={load}>{load} g / ±{tol} g</td>)}</tr>)}</tbody></table></div></details></>}
             </div>
           })}
           <div className="cert-template-block">
@@ -178,20 +182,26 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
           <div className="cert-row cert-select-actions"><button type="button" className="secondary small" disabled={!devices.length||busy} onClick={()=>setSelected(devices.map(d=>d.id))}>Tümünü seç</button><button type="button" className="secondary small" disabled={!selected.length||busy} onClick={()=>setSelected([])}>Seçimi kaldır</button></div>
           {!devices.length?<p className="cert-muted">Varlık numarası girilmiş cihazlar burada görünür.</p>:<div className="cert-device-list">{devices.map(d=>{
             const selectedNow=selected.includes(d.id),cert=baseCerts.find(c=>c.id===d.id)?.cert;
-            const pack=cert?.aoePackage,exact=pack?AOE_SCALE_PACKAGES.filter(p=>pack.candidateIds.includes(p.id)):[],partial=pack?AOE_SCALE_PACKAGES.filter(p=>pack.partialIds.includes(p.id)):[],other=pack?AOE_SCALE_PACKAGES.filter(p=>!pack.candidateIds.includes(p.id)&&!pack.partialIds.includes(p.id)):[];
+            const pack=cert?.aoePackage,exact=pack?AOE_AVAILABLE_PACKAGES.filter(p=>pack.candidateIds.includes(p.id)):[],partial=pack?AOE_AVAILABLE_PACKAGES.filter(p=>pack.partialIds.includes(p.id)):[],other=pack?AOE_AVAILABLE_PACKAGES.filter(p=>!pack.candidateIds.includes(p.id)&&!pack.partialIds.includes(p.id)):[];
+            const suggestion=cert?.aoeSuggestion;
             const shownPackage=cert?.category==='AOE'&&getField(cert,'Çalışma aralığı')&&getField(cert,'Çözünürlük')?getField(cert,'Çalışma aralığı')+' · '+getField(cert,'Çözünürlük'):'';
 
             return <div key={d.id} className={'cert-device-wrap'+(selectedNow?' selected':'')}>
               <label className={'cert-device'+(selectedNow?' selected':'')}><input type="checkbox" disabled={busy} checked={selectedNow} onChange={e=>setSelected(prev=>e.target.checked?[...prev,d.id]:prev.filter(id=>id!==d.id))}/><span><strong>{d.asset}</strong><small>{categoryFor(record,d)} · {dateText(d.date||record.date)}{shownPackage?' · '+shownPackage:''}</small></span>{cert&&<small className={cert.missing||cert.invalid||cert.toleranceMissing||certificateHasTD(cert)?'cert-warn':'cert-ok'}>{cert.missing||cert.invalid||cert.toleranceMissing?'Kontrol gerekli':certificateHasTD(cert)?'TD · Tolerans dışı':'Ölçümler tam'}</small>}</label>
               {cert&&<details className="cert-device-details"><summary>Cihaza özel bilgileri düzenle</summary>
+                {suggestion&&<div className="cert-template-block">
+                  <p className="cert-muted aoe-suggestion">{suggestion.source==='device'?'Varlık kodu eşleşti: '+suggestion.asset:suggestion.source==='table'?'Ölçüm paketi tablosundan önerildi.':suggestion.source==='certificate'?'Geçmiş belgelerdeki iki ölçüm noktasından önerildi.':suggestion.source==='explicit'?'Girilen kapasite ve çözünürlüğe göre örnekler kontrol edildi.':'Tekil kapasite ve çözünürlük henüz belirlenemedi.'} {suggestion.exampleAssets.length>0?'Örnek: '+suggestion.exampleAssets.slice(0,4).join(', ')+(suggestion.exampleAssets.length>4?' ve diğerleri.':'.'):''} Referans cihaz ve toleransların bu ölçümde geçerli olduğunu kontrol et.</p>
+                  {suggestion.conflict&&<p className="cert-warn">Eski cihaz kaydıyla mevcut kapasite/ölçüm noktaları farklı. Gerçek cihazı kontrol et.</p>}
+                  <button type="button" className="secondary small" disabled={busy} onClick={()=>resetAoeDevice(d.id)}>Otomatik bilgileri geri getir</button>
+                </div>}
                 {pack&&<div className="cert-template-block">
-                  <label className="field"><span>Terazi ölçüm paketi (kapasite / çözünürlük)</span><select aria-label={d.asset+' ölçüm paketi'} disabled={busy} value={deviceOverrides[d.id]?.aoePackageId??(shownPackage?pack.autoId:'')} onChange={e=>chooseAoePackage(d.id,e.target.value)}>
+                  <label className="field"><span>Terazi ölçüm paketi (kapasite / çözünürlük)</span><select aria-label={d.asset+' ölçüm paketi'} disabled={busy} value={deviceOverrides[d.id]?.aoePackageId??(shownPackage?aoePackageIdFor(getField(cert,'Çalışma aralığı'),getField(cert,'Çözünürlük')):'')} onChange={e=>chooseAoePackage(d.id,e.target.value)}>
                     <option value="">Ölçüm noktalarından otomatik eşleştir / profil seç</option>
                     {exact.length>0&&<optgroup label="İki noktası eşleşen paketler">{exact.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>}
                     {partial.length>0&&<optgroup label="Tek noktası eşleşen paketler">{partial.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>}
                     {other.length>0&&<optgroup label="Diğer ölçüm paketleri">{other.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>}
                   </select></label>
-                  <p className="cert-muted">{deviceOverrides[d.id]?.aoePackageId?'Ölçüm paketi elle seçildi. Kapasite ve çözünürlüğü cihaz üzerinden doğrula.':pack.state==='matched'?'İki referans noktası tek bir ölçüm paketiyle eşleşiyor. Kapasite ve çözünürlüğü cihaz üzerinden doğrula.':pack.state==='ambiguous'?'Birden fazla paket uyuyor. Doğru kapasite ve çözünürlüğü listeden seç.':pack.state==='incomplete'?'Otomatik eşleşme için iki farklı pozitif referans değeri gerekir.':'İki referans noktası birlikte tek bir pakete uymuyor. Gerçek cihaz bilgisine göre listeden seç veya elle gir.'}</p>
+                  <p className="cert-muted">{deviceOverrides[d.id]?.aoePackageId?'Ölçüm paketi elle seçildi. Kapasite ve çözünürlüğü cihaz üzerinden doğrula.':suggestion?.source==='device'?'Varlık kodundaki önceki kapasite/çözünürlük kullanıldı. Cihazı kontrol et.':suggestion?.source==='certificate'?'İki referans noktası önceki belgelerdeki bir paketle eşleşti. Cihazı kontrol et.':pack.state==='matched'?'İki referans noktası tek bir ölçüm paketiyle eşleşiyor. Kapasite ve çözünürlüğü cihaz üzerinden doğrula.':pack.state==='ambiguous'?'Birden fazla paket uyuyor. Doğru kapasite ve çözünürlüğü listeden seç.':pack.state==='incomplete'?'Otomatik eşleşme için iki farklı pozitif referans değeri gerekir.':'İki referans noktası birlikte tek bir pakete uymuyor. Gerçek cihaz bilgisine göre listeden seç veya elle gir.'}</p>
                   <button type="button" className="secondary small" disabled={busy} onClick={()=>chooseAoePackage(d.id,'')}>Ölçümden yeniden eşleştir</button>
                 </div>}
                 <div className="cert-subfields">

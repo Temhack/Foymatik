@@ -28,3 +28,18 @@ test('paintEdit clears the prior glyphs, clips replacement and shrinks long text
   assert.equal(calls[0][0],'cover');assert.equal(calls[1][0],'clip');assert.equal(calls[2][0],'text');
   assert.match(ctx.font,/4px/);
 });
+
+test('moving text preserves original erasure region through several moves and clamps to page',async()=>{
+ const {moveTextRegion,paintEdits}=await import('../src/pdfEditing.js');
+ const first={kind:'text',id:'t',x:10,y:20,w:30,h:10,fontSize:10,angle:0,text:'Yeni',background:'#ffffff'};
+ const moved=moveTextRegion(first,40,20,{width:100,height:100});
+ assert.equal(moved.x,50);assert.equal(moved.y,40);assert.equal(moved.sourceRect.x,10);assert.equal(moved.sourceRect.y,20);
+ const again=moveTextRegion(moved,100,100,{width:100,height:100});
+ assert.equal(again.x,70);assert.equal(again.y,90);assert.deepEqual(again.sourceRect,moved.sourceRect);
+ const rotated=moveTextRegion({...first,angle:Math.PI/2},-50,100,{width:100,height:100});
+ assert.equal(rotated.x,10);assert.equal(rotated.y,70);
+ const calls=[],ctx={save(){},restore(){},translate(x,y){calls.push(['at',x,y])},rotate(){},beginPath(){},clip(){},rect(){},fillRect(){calls.push(['erase'])},measureText(){return {width:20}},fillText(){calls.push(['write'])}};
+ paintEdits(ctx,[again,{...first,id:'b',x:30,y:30}]);
+ assert.deepEqual(calls.slice(0,4),[['at',10,20],['erase'],['at',30,30],['erase']]);
+ assert.deepEqual(calls.slice(4,6),[['at',70,90],['write']]);
+});

@@ -117,7 +117,8 @@ test('AOE automatically uses first two gram measurements, independent point tole
   const b=certificateFor(record,scale,{...options,firm,groups:{AOE:group},deviceOverride:{tolerance2:'5'}});
   assert.equal(certificateHasTD(b),false);
   const missing=certificateFor(record,scale,{...options,firm});
-  assert.equal(missing.toleranceMissing,2);assert.equal(missing.metadataComplete,false);
+  assert.equal(missing.toleranceMissing,0);assert.equal(missing.metadataComplete,true);
+  assert.equal(missing.sections[0].rows[1][4],firm==='Kerman'?'±2':'±3');
   assert.ok(missing.procedureText.includes('M1'));assert.equal(missing.method,firm==='Kerman'?'T-16 Terazi Doğrulama Talimatı':'DT.04 Doğrulama Talimatı');
   assert.equal(certificateFor(record,scale,{...options,firm,groups:{AOE:group},deviceOverride:{tolerance2:'-1'}}).invalidTolerance,1);
   assert.equal(certificateFor(record,scale,{...options,firm,groups:{AOE:group},deviceOverride:{tolerance2:''}}).toleranceMissing,1);
@@ -189,11 +190,11 @@ test('AOE auto fields are independent for each device, respect explicit edits an
  const manual=certificateFor(record,aoe,{...opts,deviceOverride:{range:'5000',resolution:'1'}});
  assert.equal(val(manual,'Çalışma aralığı'),'5000 g');assert.equal(val(manual,'Çözünürlük'),'1 g');
  const unknown=certificateFor(record,{...aoe,measurements:[{ref:'100',reading:'100'},{ref:'2500',reading:'2500'}]},opts);
- assert.equal(val(unknown,'Çalışma aralığı'),'—');
+ assert.equal(val(unknown,'Çalışma aralığı'),'5000 g');assert.equal(val(unknown,'Çözünürlük'),'1 g');
  const noFirmMetadata=certificateFor(record,aoe,{firm:'Metroloji'});
  assert.equal(val(noFirmMetadata,'Çalışma aralığı'),'6000 g');assert.equal(val(noFirmMetadata,'Çözünürlük'),'1 g / 2 g');
- assert.equal(val(noFirmMetadata,'Marka'),'—');assert.equal(val(noFirmMetadata,'Model'),'—');
- assert.equal(val(noFirmMetadata,'Referans'),'—');assert.equal(noFirmMetadata.toleranceMissing,2);
+ assert.equal(val(noFirmMetadata,'Marka'),'Cas');assert.equal(val(noFirmMetadata,'Model'),'SWII');
+ assert.match(val(noFirmMetadata,'Referans'),/24-15209/);assert.equal(noFirmMetadata.toleranceMissing,1);assert.equal(noFirmMetadata.sections[0].rows[0][4],'±3');assert.equal(noFirmMetadata.sections[0].rows[1][4],'—');
  const temp=certificateFor(record,{...aoe,asset:'IST-MT123'},options);
  assert.equal(temp.aoePackage,null);assert.equal(val(temp,'Çalışma aralığı'),'-50 / 150 °C');
 });

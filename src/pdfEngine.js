@@ -1,6 +1,6 @@
 import {getDocument,GlobalWorkerOptions,Util} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-import {paintEdit,renderScale,textRegion} from './pdfEditing.js';
+import {paintEdits,renderScale,textRegion} from './pdfEditing.js';
 GlobalWorkerOptions.workerSrc=workerUrl;
 const assetRoot=new URL(import.meta.env.BASE_URL+'pdf-engine/',document.baseURI).href;
 export function openPdf(bytes) {
@@ -33,7 +33,7 @@ export function drawPreview(target,source,edits) {
   const ctx=target.getContext('2d',{alpha:false});
   ctx.drawImage(source.canvas,0,0);
   ctx.scale(source.scale,source.scale);
-  edits.forEach(edit=>paintEdit(ctx,edit));
+  paintEdits(ctx,edits);
 }
 const toBlob=canvas=>new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Sayfa görseli oluşturulamadı.')),'image/png'));
 export async function exportEditedPDF(doc,bytes,edits,onProgress=()=>{}) {
@@ -51,7 +51,7 @@ export async function exportEditedPDF(doc,bytes,edits,onProgress=()=>{}) {
     try {
       const ctx=rendered.canvas.getContext('2d');
       ctx.scale(rendered.scale,rendered.scale);
-      changes.forEach(e=>paintEdit(ctx,e));
+      paintEdits(ctx,changes);
       const blob=await toBlob(rendered.canvas);
       const image=await result.embedPng(new Uint8Array(await blob.arrayBuffer()));
       const {width,height}=rendered.viewport;
