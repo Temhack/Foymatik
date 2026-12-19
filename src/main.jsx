@@ -15,7 +15,7 @@ import './appearance.css';
 import './workflow.css';
 import './premium.css';
 
-const APP_VERSION='v0.15.0';
+const APP_VERSION='v0.16.0';
 const KEY='foymatik_records_v1';
 const TYPES={
   two:{label:'2’li Föy',name:'2’li ölçüm föyü',cols:3,rows:2,icon:Layers2,description:'Üç cihaz yan yana, standart ölçüm girişleri'},
@@ -333,7 +333,7 @@ function App(){
  {pdfVisited&&<div hidden={screen!=='pdf-editor'}><React.Suspense fallback={<section className="content">PDF düzenleyici yükleniyor…</section>}><PdfEditor onBack={()=>setScreen('home')} onFile={showFile} onClearFile={()=>setReadyFile(null)}/></React.Suspense></div>}
  {screen==='info'&&<section className="content info-page"><motion.div className="section-heading" {...enter()}><div><span className="eyebrow">UYGULAMA REHBERİ · {APP_VERSION}</span><h1>Föymatik Hakkında</h1><p>Saha kalibrasyon ve doğrulama ölçümlerini hızlıca kayıt altına alıp A4 baskı formatında dışa aktarman için tasarlandı.</p></div><button className="primary" onClick={()=>setScreen('home')}><Plus size={17}/> Yeni föy</button></motion.div>
  <div className="info-grid">
- <div className="info-card"><div className="info-card-head"><FilePenLine size={19}/><h3>PDF Düzenleme (Beta)</h3></div><ul><li>Sol menüden PDF Düzenleme bölümünü aç ve PDF dosyanı seç.</li><li>Sayfada değiştirmek istediğin yazıya tıkla; yeni metni gir, boyut ve renkleri ayarla, Değişikliği uygula düğmesine bas.</li><li>Taranmış PDF’de Alan seç / yazı ekle aracını kullan. Geri al ile son değişikliği geri döndür.</li><li>PDF kaydet ile yeni dosyanı indir. Orijinal dosya değişmez; düzenlenen sayfalar görüntü olarak kaydedilir, dijital imzalar ve form alanları korunmayabilir.</li></ul><button className="secondary" onClick={openPdfEditor}><FilePenLine size={16}/> PDF düzenleyiciyi aç</button></div>
+ <div className="info-card"><div className="info-card-head"><FilePenLine size={19}/><h3>PDF Düzenleme (Beta)</h3></div><ul><li>Sol menüden PDF Düzenleme bölümünü aç; bir veya birden fazla PDF yükle. Sayfalar alt alta görünür.</li><li>Metne çift tıkla (mobilde dokun), doğrudan sayfada değiştir. Enter ile uygula, Esc ile iptal et. Biçim ayarından boyut ve renkleri değiştir.</li><li>Sayfa başlığındaki tutamacı sürükleyerek sırala; sayfaları döndür veya sil. Böl, Sıkıştır, Dönüştür ve OCR araçlarıyla ayrı PDF, PNG, JPG ve Excel çıktısı hazırla. Arama ile metinleri bul. Taranmış PDF’de OCR veya Alan seç aracını kullan. Geri al son belge değişikliğini geri getirir.</li><li>PDF kaydet ile yeni dosyanı indir. Orijinal dosya değişmez; düzenlenen ve sıkıştırılan sayfalar görüntü olarak kaydedilir. OCR okumaları ve Excel tablo dönüşümünü kontrol et; dijital imzalar ve form alanları korunmayabilir.</li></ul><button className="secondary" onClick={openPdfEditor}><FilePenLine size={16}/> PDF düzenleyiciyi aç</button></div>
   <div className="info-card">
    <div className="info-card-head"><FileCheck size={19}/><h3>Sertifika (Beta) · Başlangıç ve MT / DT / AOE</h3></div>
    <ul>

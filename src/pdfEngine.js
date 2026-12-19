@@ -8,10 +8,10 @@ export function openPdf(bytes) {
     cMapUrl:assetRoot+'cmaps/',cMapPacked:true,standardFontDataUrl:assetRoot+'standard_fonts/',
     wasmUrl:assetRoot+'wasm/',iccUrl:assetRoot+'iccs/'});
 }
-export async function renderPdfPage(doc,n,preferred=2,readText=true,onTask=()=>{}) {
+export async function renderPdfPage(doc,n,preferred=2,readText=true,onTask=()=>{},maxPixels=15000000) {
   const page=await doc.getPage(n);
   const viewport=page.getViewport({scale:1});
-  const scale=renderScale(viewport,preferred);
+  const scale=renderScale(viewport,preferred,maxPixels);
   const renderViewport=page.getViewport({scale});
   const canvas=document.createElement('canvas');
   canvas.width=Math.ceil(renderViewport.width);canvas.height=Math.ceil(renderViewport.height);
@@ -60,4 +60,11 @@ export async function exportEditedPDF(doc,bytes,edits,onProgress=()=>{}) {
     } finally {rendered.canvas.width=0;rendered.canvas.height=0;}
   }
   return new Blob([await result.save()],{type:'application/pdf'});
+}
+
+export async function extractPdfRegions(doc,n) {
+  const page=await doc.getPage(n);
+  const viewport=page.getViewport({scale:1});
+  const content=await page.getTextContent();
+  return content.items.map((item,i)=>textRegion(item,content.styles,viewport,Util.transform,i)).filter(Boolean);
 }
