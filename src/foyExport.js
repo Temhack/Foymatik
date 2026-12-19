@@ -1,4 +1,5 @@
 import {jsPDF} from 'jspdf';
+import JSZip from 'jszip';
 import {normalizeRecord} from './deviceHelpers.js';
 
 // Native Canvas: no DOM screenshot, external images, fonts or popups.
@@ -315,10 +316,8 @@ export function computeFoyLayout(record){
  return {record,W,H,pages};
 }
 
-export function renderFoyPages(record){
- const layout=computeFoyLayout(record);
- record=layout.record;
- return layout.pages.map((p,page)=>{
+function renderPage(layout,p,page){
+ const record=layout.record;
   const {canvas,c}=canvasPage();
   if(p.isScale){
    scalePage(c,p.devices[0],record);
@@ -337,7 +336,40 @@ export function renderFoyPages(record){
    text(c,txt(record.operator?(record.operatorLabel||'Kal. Yapan')+': '+record.operator:''),W-44,H-48,10,false,300,'right');
   }
   return canvas;
- });
+}
+export function renderFoyPages(record){
+ const layout=computeFoyLayout(record);
+ return layout.pages.map((p,page)=>renderPage(layout,p,page));
 }
 const toBlob=(canvas,type)=>new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Görsel oluşturulamadı')),type,0.95));
-export async function makeExportFiles(record,kind){const cs=renderFoyPages(record);if(kind==='png'){const b=await toBlob(cs[0],'image/png');return [{blob:b,name:safe(record.title)+'-1.png',mime:'image/png'}]};if(kind==='pdf'){const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});for(let i=0;i<cs.length;i++){if(i)pdf.addPage();pdf.addImage(cs[i].toDataURL('image/jpeg',.86),'JPEG',0,0,210,297,undefined,'FAST')}return [{blob:pdf.output('blob'),name:safe(record.title)+'.pdf',mime:'application/pdf'}]};throw Error('Bilinmeyen çıktı türü')}
+export async function makeExportFiles(record,kind){
+ const layout=computeFoyLayout(record);
+ const total=layout.pages.length;
+ if(!total)throw Error('Çıktı oluşturulacak sayfa yok.');
+ const base=safe(record.title);
+ if(kind==='png'){
+   if(total===1){
+     const canvas=renderPage(layout,layout.pages[0],0);
+     try{return [{blob:await toBlob(canvas,'image/png'),name:base+'-1.png',mime:'image/png'}]}
+     finally{canvas.width=0;canvas.height=0}
+   }
+   // One canvas at a time, avoiding an iOS-sized canvas for an entire document.
+   const zip=new JSZip(),digits=Math.max(2,String(total).length);
+   for(let i=0;i<total;i++){
+     const canvas=renderPage(layout,layout.pages[i],i);
+     try{const blob=await toBlob(canvas,'image/png');zip.file(base+'-'+String(i+1).padStart(digits,'0')+'.png',await blob.arrayBuffer())}
+     finally{canvas.width=0;canvas.height=0}
+   }
+   return [{blob:await zip.generateAsync({type:'blob',compression:'STORE'}),name:base+'-PNG-'+total+'-sayfa.zip',mime:'application/zip'}];
+ }
+ if(kind==='pdf'){
+   const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+   for(let i=0;i<total;i++){
+     const canvas=renderPage(layout,layout.pages[i],i);
+     try{if(i)pdf.addPage();pdf.addImage(canvas.toDataURL('image/jpeg',.86),'JPEG',0,0,210,297,undefined,'FAST')}
+     finally{canvas.width=0;canvas.height=0}
+   }
+   return [{blob:pdf.output('blob'),name:base+'.pdf',mime:'application/pdf'}];
+ }
+ throw Error('Bilinmeyen çıktı türü');
+}

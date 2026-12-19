@@ -1,13 +1,14 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowRight, Check, Copy, Plus, RotateCcw, Table2} from 'lucide-react';
+import {ToleranceControl,DeviationBadge} from './PremiumPanels.jsx';
 import {measurementColumns,cellValue,writeCell,parseGrid,pasteGrid,validCell} from './measurementTable.js';
 
 const bounds=(a,b)=>({r0:Math.min(a.r,b.r),r1:Math.max(a.r,b.r),c0:Math.min(a.c,b.c),c1:Math.max(a.c,b.c)});
 
-export default function MeasurementTable({record,onDevices,createDevice,onOpenDevice}){
+export default function MeasurementTable({record,onDevices,createDevice,onOpenDevice,initialDevice=0,onSelectDevice,onTolerance}){
   const {devices,type}=record;
   const cols=useMemo(()=>measurementColumns(type),[type]);
-  const [selection,setSelection]=useState({a:{r:0,c:0},b:{r:0,c:0}});
+  const [selection,setSelection]=useState({a:{r:initialDevice,c:0},b:{r:initialDevice,c:0}});
   const [fill,setFill]=useState('');
   const [message,setMessage]=useState(null);
   const [undoCount,setUndoCount]=useState(0);
@@ -29,7 +30,7 @@ export default function MeasurementTable({record,onDevices,createDevice,onOpenDe
     onDevices(old);setUndoCount(history.current.length);setSelection(s=>({a:{r:Math.min(s.a.r,old.length-1),c:s.a.c},b:{r:Math.min(s.b.r,old.length-1),c:s.b.c}}));announce('Son tablo işlemi geri alındı.');
   }
   function select(r,c,extend=false){
-    setSelection(s=>({a:extend?s.a:{r,c},b:{r,c}}));
+    setSelection(s=>({a:extend?s.a:{r,c},b:{r,c}}));onSelectDevice?.(r);
   }
   function focusCell(r,c,extend=false){
     r=Math.max(0,Math.min(devices.length-1,r));c=Math.max(0,Math.min(cols.length-1,c));
@@ -116,18 +117,21 @@ export default function MeasurementTable({record,onDevices,createDevice,onOpenDe
       <div className="grid-fill"><label htmlFor="grid-fill-value">{selectedCount} hücre seçili</label><input id="grid-fill-value" value={fill} placeholder="Ortak değer" onChange={e=>setFill(e.target.value)}/><button type="button" className="secondary small" onClick={()=>applySelected(fill)}><Check size={15}/> Uygula</button></div>
       <div className="grid-extra-tools"><button type="button" className="secondary small" onClick={toggleSigns}>± İşareti değiştir</button>{type!=='scale'&&<button type="button" className="secondary small" disabled={devices.length<2} onClick={distributeReferences}><Copy size={15}/> Seçili cihazın referanslarını dağıt</button>}</div>
     </div>
+    <ToleranceControl value={record.tolerance} onChange={onTolerance} type={type}/>
     <p className="grid-help">Excel’den yapıştır · Shift + tıkla ile aralık seç · Enter ile aşağı, Tab ile sonraki hücreye geç.</p>
     {message&&<div role="status" className={'grid-message'+(message.error?' error':'')}>{message.text}</div>}
     <div className="measurement-grid-scroll" tabIndex={0} aria-label="Ölçüm tablosu, yatay kaydırılabilir">
       <table ref={table} className="measurement-grid">
         <thead><tr><th scope="col" className="grid-row-no">#</th>{cols.map((col,i)=><th scope="col" key={col.id} className={i===0?'grid-asset':''}>{col.label}</th>)}</tr></thead>
         <tbody>{devices.map((d,r)=><tr key={d.id}><th scope="row" className="grid-row-no"><button type="button" title="Cihaz bilgilerine git" aria-label={(d.asset||'Cihaz '+(r+1))+' bilgilerini aç'} onClick={()=>onOpenDevice(r)}>{r+1}<ArrowRight size={12}/></button></th>{cols.map((col,c)=>{
+          const compare=col.key==='measurements'&&col.part==='reading'||type==='scale'&&col.key==='adjusted';
+          const reference=type==='scale'?d.loads?.[col.index]:d.measurements?.[col.index]?.ref;
           const v=cellValue(d,col),selected=r>=area.r0&&r<=area.r1&&c>=area.c0&&c<=area.c1,invalid=!validCell(col,v);
           return <td key={col.id} className={(c===0?'grid-asset ':'')+(selected?'grid-selected ':'')+(invalid?'grid-invalid':'')}><input data-cell={r+'-'+c} aria-label={(d.asset||'Cihaz '+(r+1))+' · '+col.label} aria-invalid={invalid||undefined} inputMode={col.numeric?'decimal':'text'} type="text" size={1} autoComplete="off" spellCheck={false} value={v} onChange={e=>change(r,c,e.target.value)}
             onPointerDown={e=>{focusIntent.current={r,c};select(r,c,e.shiftKey);}} onPointerCancel={()=>{focusIntent.current=null;}}
             onClick={()=>{focusIntent.current=null;}}
             onFocus={()=>{if(focusIntent.current?.r===r&&focusIntent.current?.c===c){focusIntent.current=null;return;}select(r,c);}}
-            onKeyDown={e=>keyDown(e,r,c)} onPaste={e=>paste(e,r,c)} onCopy={copy}/></td>;
+            onKeyDown={e=>keyDown(e,r,c)} onPaste={e=>paste(e,r,c)} onCopy={copy}/>{compare&&<DeviationBadge reference={reference} reading={v} tolerance={record.tolerance}/>}</td>;
         })}</tr>)}</tbody>
       </table>
     </div>
