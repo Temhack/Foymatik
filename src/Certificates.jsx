@@ -4,7 +4,7 @@ import {ArrowLeft, CheckSquare, Download, Eye, FileCheck, FileText, FolderOpen, 
 import {FIRMS,supportsCertificate,categoryFor,toleranceText,certificateFor,validDevices,dateText,environmentFor,certificateHasTD} from './certificateData.js';
 import {exportCertificates,renderCertificatePages} from './certificatePdf.js';
 import {readArtworkSettings,saveArtworkSettings,loadArtworkSettings,clearArtworkProfiles,preferredArtwork,matchingArtwork,validateCertificateDefaults} from './certificateArtwork.js';
-import {templateFor,AOE_TOLERANCE_FIELDS} from './certificateAoe.js';
+import {templateFor,AOE_TOLERANCE_FIELDS,AOE_SCALE_PACKAGES} from './certificateAoe.js';
 import {resolveCertificateLocation} from './certificateLocations.js';
 import CertificateLocationPicker from './CertificateLocationPicker.jsx';
 import './certificates.css';
@@ -97,7 +97,17 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
   const autoPlaces=chosen.map(d=>resolveCertificateLocation(d,{defaults,deviceOverride:deviceOverrides[d.id]}));
   const commonAutoPlace=autoPlaces.length&&autoPlaces.every(v=>v===autoPlaces[0])?autoPlaces[0]:'';
   const clearBatchLocation=()=>setBatch(prev=>{const next={...prev};delete next.location;return next});
-  const setDeviceValue=(id,k,value)=>setDeviceOverrides(prev=>({...prev,[id]:{...prev[id],[k]:value}}));
+  const setDeviceValue=(id,k,value)=>setDeviceOverrides(prev=>{
+    const next={...prev[id],[k]:value};
+    if(k==='range'||k==='resolution')delete next.aoePackageId;
+    return {...prev,[id]:next};
+  });
+  const chooseAoePackage=(id,packageId)=>setDeviceOverrides(prev=>{
+    const next={...prev[id]},pack=AOE_SCALE_PACKAGES.find(p=>p.id===packageId);
+    if(pack){next.aoePackageId=pack.id;next.range=pack.range;next.resolution=pack.resolution;}
+    else{delete next.aoePackageId;delete next.range;delete next.resolution;}
+    return {...prev,[id]:next};
+  });
   const clearDeviceLocation=id=>setDeviceOverrides(prev=>{const next={...prev[id]};delete next.location;return {...prev,[id]:next}});
   const getField=(cert,label)=>{const v=cert.fields.find(f=>f[0]===label)?.[1];return v==='—'?'':v??'';};
   const referencePlaceholder='M1 Sınıfı Kütle Seti — BAYKON\nSeri No: ...\nSertifika No: ...\nİzlenebilirlik: ...';
@@ -146,7 +156,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
             const key=firm+'-'+kind,tpl=templateFor(firm,kind,defaults),alternatives=defaults.alternatives[key]||[];
             return <div className="cert-template-block" key={kind}>
               <h3>{kind} · Cihaz ve yöntem bilgileri</h3>
-              {kind==='AOE'&&<p className="cert-muted">İki noktayı 2’li föyden otomatik alır. İmalatçı, model, kapasite/çözünürlük, gerçek referans kütle seti ve iki toleransı kontrol et veya doldur.</p>}
+              {kind==='AOE'&&<p className="cert-muted">İki noktayı 2’li föyden alır. Ölçüm paketleri tablosunda tek eşleşme varsa kapasite ve çözünürlük cihaz bazında otomatik gelir. İmalatçı, model, gerçek referans kütle seti ve toleransları kontrol et veya doldur.</p>}
               {tpl.source&&<p className="cert-muted">Örnek şablon: {tpl.source}. Föydeki bilgiler önceliklidir. Kullanılan model ve referansı kontrol et; değişiklikler bu gruba uygulanır.</p>}
               {alternatives.length>0&&<label className="field"><span>Örnek model seçimi</span><select disabled={busy} value={groups[kind]?.preset||''} onChange={e=>{const val=e.target.value;setGroups(prev=>({...prev,[kind]:val?{...alternatives[Number(val)-1],preset:val}:{}}))}}><option value="">Varsayılan örnek / föy</option>{alternatives.map((a,i)=><option value={i+1} key={i}>{a.source} · {a.range}</option>)}</select></label>}
               <div className="cert-subfields">{[...groupFields.map(([k,l])=>[k,kind==='AOE'&&['range','resolution'].includes(k)?l+' (g)':l]),...(kind==='AOE'?AOE_TOLERANCE_FIELDS:[]),...(firm==='Kerman'?[['deviceType','Cihaz tipi (ör. Digital)']]:[]),...(kind==='DT'?[['emissivity','Emisivite'],...(firm==='Kerman'?[['distance','Lazer ölçüm mesafesi']]:[])]:[])].map(([key,label])=><label key={key} className="field"><span>{label}</span>{key==='reference'||key==='procedure'||key==='method'?<textarea rows={key==='reference'?(kind==='AOE'?5:3):2} placeholder={key==='reference'&&kind==='AOE'?referencePlaceholder:undefined} disabled={busy} value={groups[kind]?.[key]??tpl[key]??''} onChange={e=>setGroupValue(kind,key,e.target.value)}/>:<input inputMode={key.startsWith('tolerance')?'decimal':undefined} disabled={busy} value={groups[kind]?.[key]??tpl[key]??''} onChange={e=>setGroupValue(kind,key,e.target.value)}/>}</label>)}</div>
@@ -168,9 +178,23 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
           <div className="cert-row cert-select-actions"><button type="button" className="secondary small" disabled={!devices.length||busy} onClick={()=>setSelected(devices.map(d=>d.id))}>Tümünü seç</button><button type="button" className="secondary small" disabled={!selected.length||busy} onClick={()=>setSelected([])}>Seçimi kaldır</button></div>
           {!devices.length?<p className="cert-muted">Varlık numarası girilmiş cihazlar burada görünür.</p>:<div className="cert-device-list">{devices.map(d=>{
             const selectedNow=selected.includes(d.id),cert=baseCerts.find(c=>c.id===d.id)?.cert;
+            const pack=cert?.aoePackage,exact=pack?AOE_SCALE_PACKAGES.filter(p=>pack.candidateIds.includes(p.id)):[],partial=pack?AOE_SCALE_PACKAGES.filter(p=>pack.partialIds.includes(p.id)):[],other=pack?AOE_SCALE_PACKAGES.filter(p=>!pack.candidateIds.includes(p.id)&&!pack.partialIds.includes(p.id)):[];
+            const shownPackage=cert?.category==='AOE'&&getField(cert,'Çalışma aralığı')&&getField(cert,'Çözünürlük')?getField(cert,'Çalışma aralığı')+' · '+getField(cert,'Çözünürlük'):'';
+
             return <div key={d.id} className={'cert-device-wrap'+(selectedNow?' selected':'')}>
-              <label className={'cert-device'+(selectedNow?' selected':'')}><input type="checkbox" disabled={busy} checked={selectedNow} onChange={e=>setSelected(prev=>e.target.checked?[...prev,d.id]:prev.filter(id=>id!==d.id))}/><span><strong>{d.asset}</strong><small>{categoryFor(record,d)} · {dateText(d.date||record.date)}</small></span>{cert&&<small className={cert.missing||cert.invalid||cert.toleranceMissing||certificateHasTD(cert)?'cert-warn':'cert-ok'}>{cert.missing||cert.invalid||cert.toleranceMissing?'Kontrol gerekli':certificateHasTD(cert)?'TD · Tolerans dışı':'Ölçümler tam'}</small>}</label>
-              {cert&&<details className="cert-device-details"><summary>Cihaza özel bilgileri düzenle</summary><div className="cert-subfields">
+              <label className={'cert-device'+(selectedNow?' selected':'')}><input type="checkbox" disabled={busy} checked={selectedNow} onChange={e=>setSelected(prev=>e.target.checked?[...prev,d.id]:prev.filter(id=>id!==d.id))}/><span><strong>{d.asset}</strong><small>{categoryFor(record,d)} · {dateText(d.date||record.date)}{shownPackage?' · '+shownPackage:''}</small></span>{cert&&<small className={cert.missing||cert.invalid||cert.toleranceMissing||certificateHasTD(cert)?'cert-warn':'cert-ok'}>{cert.missing||cert.invalid||cert.toleranceMissing?'Kontrol gerekli':certificateHasTD(cert)?'TD · Tolerans dışı':'Ölçümler tam'}</small>}</label>
+              {cert&&<details className="cert-device-details"><summary>Cihaza özel bilgileri düzenle</summary>
+                {pack&&<div className="cert-template-block">
+                  <label className="field"><span>Terazi ölçüm paketi (kapasite / çözünürlük)</span><select aria-label={d.asset+' ölçüm paketi'} disabled={busy} value={deviceOverrides[d.id]?.aoePackageId??(shownPackage?pack.autoId:'')} onChange={e=>chooseAoePackage(d.id,e.target.value)}>
+                    <option value="">Ölçüm noktalarından otomatik eşleştir / profil seç</option>
+                    {exact.length>0&&<optgroup label="İki noktası eşleşen paketler">{exact.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>}
+                    {partial.length>0&&<optgroup label="Tek noktası eşleşen paketler">{partial.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>}
+                    {other.length>0&&<optgroup label="Diğer ölçüm paketleri">{other.map(p=><option key={p.id} value={p.id}>{p.label}</option>)}</optgroup>}
+                  </select></label>
+                  <p className="cert-muted">{deviceOverrides[d.id]?.aoePackageId?'Ölçüm paketi elle seçildi. Kapasite ve çözünürlüğü cihaz üzerinden doğrula.':pack.state==='matched'?'İki referans noktası tek bir ölçüm paketiyle eşleşiyor. Kapasite ve çözünürlüğü cihaz üzerinden doğrula.':pack.state==='ambiguous'?'Birden fazla paket uyuyor. Doğru kapasite ve çözünürlüğü listeden seç.':pack.state==='incomplete'?'Otomatik eşleşme için iki farklı pozitif referans değeri gerekir.':'İki referans noktası birlikte tek bir pakete uymuyor. Gerçek cihaz bilgisine göre listeden seç veya elle gir.'}</p>
+                  <button type="button" className="secondary small" disabled={busy} onClick={()=>chooseAoePackage(d.id,'')}>Ölçümden yeniden eşleştir</button>
+                </div>}
+                <div className="cert-subfields">
                 <CertificateLocationPicker label="Bulunduğu yer" value={deviceOverrides[d.id]?.location??getField(cert,'Kullanım yeri')} disabled={busy} onChange={v=>setDeviceValue(d.id,'location',v)} onAuto={()=>clearDeviceLocation(d.id)}/>
                 {[['manufacturer','İmalatçı','Marka'],['model','Model','Model'],['range','Ölçüm aralığı','Çalışma aralığı'],['resolution','Çözünürlük','Çözünürlük'],['reference','Referans cihaz','Referans']].map(([k,label,field])=><label className="field" key={k}><span>{label}{cert.category==='AOE'&&['range','resolution'].includes(k)?' (g)':''}</span>{k==='reference'&&cert.category==='AOE'?<textarea rows={5} placeholder={referencePlaceholder} disabled={busy} value={deviceOverrides[d.id]?.[k]??getField(cert,field)} onChange={e=>setDeviceValue(d.id,k,e.target.value)}/>:<input disabled={busy} value={deviceOverrides[d.id]?.[k]??getField(cert,field)} onChange={e=>setDeviceValue(d.id,k,e.target.value)}/>}</label>)}
                 {cert.category==='AOE'&&AOE_TOLERANCE_FIELDS.map(([k,label],i)=><label className="field" key={k}><span>{label} · Ref: {cert.sections[0].rows[i][1]} g</span><input inputMode="decimal" disabled={busy} value={deviceOverrides[d.id]?.[k]??(cert.sections[0].rows[i][4]==='—'?'':cert.sections[0].rows[i][4].replace(/^±/,''))} onChange={e=>setDeviceValue(d.id,k,e.target.value)}/></label>)}

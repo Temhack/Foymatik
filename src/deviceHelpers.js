@@ -3,7 +3,7 @@ export const REQUIRED_ROWS = {two:2, three:3, laser:4, scale:5};
 
 // Kullanıcının gönderdiği "Terazi Kalibrasyon Ölçüm Paketleri" tablosundaki değerler.
 // Kapasiteler gram cinsindendir; aynı kapasitede birden fazla satır varsa çözünürlükle eşleştirilir.
-const SCALE_PROFILES = [
+export const SCALE_PROFILES = [
   {capacity:220,resolution:'0,00001/0,0001 g',min:'50',loads:['','100','150','200','220'],repeat:'200',corner:'100'},
   {capacity:600,resolution:'0,01 g',min:'2',loads:['','150','300','450','600'],repeat:'500',corner:'200'},
   {capacity:1000,resolution:'0,001 g',min:'0,02',loads:['','250','500','750','1000'],repeat:'500',corner:'500'},

@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {certificateFor,categoryFor,supportsCertificate,deviation,validDevices,certificateFilename,certificateZipFilenames,toleranceText,environmentFor,locationFor,isDeviationOutOfTolerance,certificateHasTD} from '../src/certificateData.js';
 import {CERTIFICATE_LOCATIONS,resolveCertificateLocation} from '../src/certificateLocations.js';
-import {templateFor} from '../src/certificateAoe.js';
+import {templateFor,matchAoePackage,AOE_SCALE_PACKAGES} from '../src/certificateAoe.js';
 import {validateCertificateDefaults,matchingArtwork,preferredArtwork} from '../src/certificateArtwork.js';
 const record={type:'two',title:'Deneme',date:'2026-12-18',operator:'Genel',devices:[]};
 const d={id:'a',asset:'IST-MT001',serial:'MUST NOT PRINT',measurements:[{ref:'-18,00',reading:'-17,9'},{ref:'90.00',reading:'90.20'}]};
@@ -153,4 +153,47 @@ test('mixed device locations need no shared address for signing metadata',()=>{
   assert.equal(incomplete.metadataComplete,false);assert.ok(incomplete.metadataMissing.includes('İmalatçı'));
   assert.ok(!incomplete.metadataMissing.includes('Bulunduğu yer'));
  }
+});
+
+test('AOE uses all table packages; only a unique pair of reference points auto-fills',()=>{
+ assert.equal(AOE_SCALE_PACKAGES.length,17);
+ const m=(a,b)=>[{ref:a,reading:'99999'},{ref:b,reading:'99998'}];
+ const get=(a,b,options)=>matchAoePackage(m(a,b),options);
+ const p=get('20,00','3000.0');
+ assert.equal(p.state,'matched');
+ assert.equal(AOE_SCALE_PACKAGES.find(x=>x.id===p.autoId).range,'6000 g');
+ assert.equal(AOE_SCALE_PACKAGES.find(x=>x.id===p.autoId).resolution,'1 g / 2 g');
+ assert.equal(get('3000','20').autoId,p.autoId);
+ assert.equal(get('20','2500').state,'ambiguous');assert.equal(get('20','2500').autoId,'');
+ assert.equal(get('100','2500').state,'unmatched');assert.equal(get('100','2500').autoId,'');
+ assert.equal(get('20','20').state,'incomplete');
+ assert.equal(get('20','').state,'incomplete');assert.equal(get('20','-3000').state,'incomplete');
+ assert.equal(get('20','2500',{range:'5 kg'}).state,'matched');
+ assert.equal(get('20','3000',{resolution:'1/2 g'}).autoId,p.autoId);
+ assert.equal(get('20','3000',{range:'4000 g'}).autoId,'');
+ assert.equal(get('0,02','500').state,'matched');
+});
+test('AOE auto fields are independent for each device, respect explicit edits and never change measurements/tolerances',()=>{
+ const aoe={...d,asset:'IST-AOE123',measurements:[{ref:'3000',reading:'2999'},{ref:'20',reading:'20'}]};
+ const opts={...options,groups:{AOE:{manufacturer:'TEST',model:'TEST',reference:'TEST SET',tolerance1:'1',tolerance2:'2'}}};
+ const c=certificateFor(record,aoe,opts);
+ assert.equal(val(c,'Çalışma aralığı'),'6000 g');assert.equal(val(c,'Çözünürlük'),'1 g / 2 g');
+ assert.equal(c.metadataComplete,true);
+ assert.equal(c.sections[0].rows[0][2],'2999');assert.equal(c.sections[0].rows[0][4],'±1');
+ assert.equal(c.sections[0].rows[1][4],'±2');
+ const different=certificateFor(record,{...aoe,asset:'IST-AOE124',measurements:[{ref:'40',reading:'40'},{ref:'3750',reading:'3750'}]},opts);
+ assert.equal(val(different,'Çalışma aralığı'),'15000 g');assert.equal(val(different,'Çözünürlük'),'2 g');
+ const erased=certificateFor(record,aoe,{...opts,deviceOverride:{range:'',resolution:''}});
+ assert.equal(val(erased,'Çalışma aralığı'),'—');assert.equal(val(erased,'Çözünürlük'),'—');
+ assert.equal(erased.metadataComplete,false);
+ const manual=certificateFor(record,aoe,{...opts,deviceOverride:{range:'5000',resolution:'1'}});
+ assert.equal(val(manual,'Çalışma aralığı'),'5000 g');assert.equal(val(manual,'Çözünürlük'),'1 g');
+ const unknown=certificateFor(record,{...aoe,measurements:[{ref:'100',reading:'100'},{ref:'2500',reading:'2500'}]},opts);
+ assert.equal(val(unknown,'Çalışma aralığı'),'—');
+ const noFirmMetadata=certificateFor(record,aoe,{firm:'Metroloji'});
+ assert.equal(val(noFirmMetadata,'Çalışma aralığı'),'6000 g');assert.equal(val(noFirmMetadata,'Çözünürlük'),'1 g / 2 g');
+ assert.equal(val(noFirmMetadata,'Marka'),'—');assert.equal(val(noFirmMetadata,'Model'),'—');
+ assert.equal(val(noFirmMetadata,'Referans'),'—');assert.equal(noFirmMetadata.toleranceMissing,2);
+ const temp=certificateFor(record,{...aoe,asset:'IST-MT123'},options);
+ assert.equal(temp.aoePackage,null);assert.equal(val(temp,'Çalışma aralığı'),'-50 / 150 °C');
 });

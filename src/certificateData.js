@@ -1,5 +1,5 @@
 import {locationFor,resolveCertificateLocation,normalizedAsset} from './certificateLocations.js';
-import {templateFor,gramField} from './certificateAoe.js';
+import {templateFor,gramField,matchAoePackage,AOE_SCALE_PACKAGES} from './certificateAoe.js';
 export {locationFor};
 // Doğrulama belgeleri yalnızca föyde gerçekten kaydedilmiş ölçümleri kullanır.
 export const FIRMS=['Kerman','Metroloji'];
@@ -86,7 +86,13 @@ export function certificateFor(record,device,options){
   // Kullanıcının föy verileri mevcutsa şablon değerini ezebilir; boş olanlar onaylanabilir örnekten gelir.
   const manufacturer=choose('manufacturer',device.brand&&!modelFromBrand(device.brand)?device.brand:device.brand?.split(/\s+/)[0]);
   const model=choose('model',modelFromBrand(device.brand));
-  const range=aoe?gramField(choose('range',device.range)):choose('range',device.range),resolution=aoe?gramField(choose('resolution',device.resolution)):choose('resolution',device.resolution);
+  const originalRange=choose('range',device.range),originalResolution=choose('resolution',device.resolution);
+  const aoePackage=aoe?matchAoePackage(rows,{range:originalRange,resolution:originalResolution}):null;
+  const inferred=aoePackage&&AOE_SCALE_PACKAGES.find(p=>p.id===aoePackage.autoId);
+  // El ile silinen alan bile otomatik öneriyle yeniden doldurulmaz.
+  const allowAuto=key=>!Object.hasOwn(local,key)&&!Object.hasOwn(group,key);
+  const range=aoe?gramField(originalRange||((allowAuto('range')&&inferred)?inferred.range:'')):originalRange;
+  const resolution=aoe?gramField(originalResolution||((allowAuto('resolution')&&inferred)?inferred.resolution:'')):originalResolution;
   const customer=valueOr(batch.customer,valueOr(record.customer,defaults.customer));
   const place=resolveCertificateLocation(device,options);
   const reference=choose('reference',device.reference,record.reference);
@@ -110,7 +116,7 @@ export function certificateFor(record,device,options){
   return {
    asset:str(device.asset).trim(),firm:options.firm,category,procedure:'Doğrulama',unit,
    source:str(record.title),fields,sections:[{title:aoe?'Terazi göstergesi':'Termometre göstergesi',headers:['Ölçüm bölgesi',...['Referans','Gösterge','Sapma','Tolerans'].map(v=>v+' ('+unit+')')],rows:results}],
-   missing,invalid,measured,toleranceMissing,invalidTolerance,aoeExtra,method,procedureText:procedure,environment,deviceType:choose('deviceType'),
+   missing,invalid,measured,toleranceMissing,invalidTolerance,aoeExtra,aoePackage,method,procedureText:procedure,environment,deviceType:choose('deviceType'),
    emissivity:dual?choose('emissivity'):'',distance:dual?choose('distance'):'',receiptDate:dateText(batch.receiptDate||(options.firm==='Kerman'?date:'')),metadataComplete:metadataMissing.length===0,metadataMissing,locationMissing:!has(place),
    notes:[...(has(record.notes)?[['Genel not',str(record.notes)]]:[]),...(has(device.notes)?[['Cihaz açıklaması',str(device.notes)]]:[])],
   };
