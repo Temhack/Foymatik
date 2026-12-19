@@ -1,6 +1,7 @@
 import {jsPDF} from 'jspdf';
 import JSZip from 'jszip';
 import {normalizeRecord} from './deviceHelpers.js';
+import {planScaleNotes,drawScaleForm,drawScaleNotesContinuation} from './scaleForm.js';
 
 // Native Canvas: no DOM screenshot, external images, fonts or popups.
 const W=794,H=1123;
@@ -93,110 +94,6 @@ function instrument(c,d,rec,x,y,w,h,laser,defaultW){
   });
   if(yy<y+h-0.5)rect(c,x,yy,w,y+h-yy);
 }
-function scalePage(c,d,rec){
-  // Tek cihaz = tam 1 A4, etiket alanı gerçek etiketi sonradan yapıştırmak için boş.
-  const x=48, w=W-96, right=x+w;
-  c.lineWidth=1.1;
-  const titleY=44,titleH=39;
-  cell(c,'TERAZİ KALİBRASYON FORMU',x,titleY,w,titleH,{bold:true,center:true,size:20});
-  let y=titleY+titleH;
-  const rowH=31;
-  const leftLabel=148,leftValue=255,rightLabel=121,rightValue=w-leftLabel-leftValue-rightLabel;
-  const info=[
-    ['Varlık No:',d.asset,'Kullanım Yeri:',d.location],
-    ['Marka / Modeli:',d.brand,'Sıcaklık / Nem:',rec.notes],
-    ['Çalışma Aralığı:',d.range,'Seri No:',d.serial],
-    ['Varlık Çözünürlüğü:',d.resolution,'Ölçümü Yapan:',d.operator||rec.operator],
-    ['Kalibrasyon Tarihi:',date(d.date||rec.date),'Yapılan İş / Açıklama:','']
-  ];
-  info.forEach((r,i)=>{
-    cell(c,r[0],x,y,leftLabel,rowH,{bold:true,size:11});
-    cell(c,r[1],x+leftLabel,y,leftValue,rowH,{size:13});
-    if(i===4){cell(c,r[2],x+leftLabel+leftValue,y,rightLabel+rightValue,rowH,{bold:true,center:true,size:11});}
-    else{
-      cell(c,r[2],x+leftLabel+leftValue,y,rightLabel,rowH,{bold:true,size:11});
-      cell(c,r[3],x+leftLabel+leftValue+rightLabel,y,rightValue,rowH,{size:12});
-    }
-    y+=rowH;
-  });
-  const labelW=leftLabel+leftValue, noteW=w-labelW;
-  const noteLines=wrapLines(c,d.notes||'',noteW-18,12,99);
-  const noteH=Math.max(105,Math.min(155,24+noteLines.length*16));
-  rect(c,x,y,labelW,noteH);
-  text(c,'Etiket Kontrolü:',x+7,y+17,12,true,labelW-14);
-  // DİKKAT: Etiket kutusunun kalanına hiçbir metin, resim veya örnek etiket çizilmez.
-  rect(c,x+labelW,y,noteW,noteH);
-  noteLines.forEach((t,i)=>text(c,t,x+labelW+9,y+19+i*16,12,false,noteW-18));
-  y+=noteH;
-  const band=(label)=>{
-    c.fillStyle='#f2f3f4'; c.fillRect(x,y,w,26); c.fillStyle='#111';
-    cell(c,label,x,y,w,26,{center:true,bold:true,size:13});
-    y+=26;
-  };
-  band('KALİBRASYONDA KULLANILAN REFERANSLAR');
-  cell(c,d.reference||rec.reference,x,y,w,32,{size:12});y+=32;
-  band('GÖSTERGE HATASI TESTİ');
-  // Başlıktaki ölçüm türleri orijinal örneğe uygun şekilde üç sütun.
-  const widths=[216,242,w-458];
-  const xs=[x,x+widths[0],x+widths[0]+widths[1]];
-  ['Uygulanan Yük, L  [g]','Gösterge Değeri  I  [g]','Ayar Sonrası  I  [g]']
-    .forEach((v,i)=>cell(c,v,xs[i],y,widths[i],31,{center:true,bold:true,size:11}));
-  y+=31;
-  const levels=['Min','25%','50%','75%','100%'];
-  levels.forEach((name,i)=>{
-    const r=(d.measurements||[])[i]||{};
-    const rowY=y+i*31;
-    cell(c,`${name}   ${d.loads?.[i]||''}`,xs[0],rowY,widths[0],31,{size:12});
-    cell(c,r.reading||'',xs[1],rowY,widths[1],31,{size:13});
-    cell(c,d.adjusted?.[i]||'',xs[2],rowY,widths[2],31,{size:13});
-  });
-  y+=5*31;
-  band('TEKRARLANABİLİRLİK TESTİ');
-  const left=w*.45, testRight=w-left;
-  rect(c,x,y,left,195);
-  text(c,'Uygulanan Yük, L [g]',x+10,y+27,12,true,left-68);
-  text(c,d.repeatLoad||'',x+left-12,y+27,15,true,62,'right');
-  text(c,'0,5 Max ≤ L ≤ Max',x+left/2,y+88,12,true,left-18,'center');
-  cell(c,'Gösterge Değeri  I  [g]',x+left,y,testRight,31,{center:true,bold:true,size:12});
-  (d.repeat||[]).slice(0,5).forEach((v,i)=>cell(c,v,x+left,y+31+i*32.8,testRight,32.8,{size:13}));
-  y+=195;
-  band('MERKEZ DIŞI YÜKLEME TESTİ');
-  const loadW=218,measureW=186,diagramW=w-loadW-measureW;
-  cell(c,'Uygulanan Yük, L  [g]',x,y,loadW,31,{bold:true,center:true,size:11});
-  cell(c,'Gösterge Değeri  I  [g]',x+loadW,y,measureW,31,{bold:true,center:true,size:11});
-  cell(c,'Konum',x+loadW+measureW,y,diagramW,31,{bold:true,center:true,size:12});
-  y+=31;
-  const eccH=5*36;
-  rect(c,x,y,loadW,eccH);
-  text(c,'Uygulanan Yük, L [g]',x+10,y+27,12,true,loadW-68);
-  text(c,d.eccentricLoad||'',x+loadW-12,y+27,15,true,62,'right');
-  text(c,'L > Max / 3',x+loadW/2,y+80,12,true,loadW-16,'center');
-  (d.eccentric||[]).slice(0,5).forEach((v,i)=>{
-    cell(c,String(i+1),x+loadW,y+i*36,30,36,{center:true,bold:true,size:12});
-    cell(c,v,x+loadW+30,y+i*36,measureW-30,36,{size:13});
-  });
-  const diagX=x+loadW+measureW;
-  rect(c,diagX,y,diagramW,eccH);
-  // Beş konumlu yükleme çizimi: dikdörtgen ve dairesel terazi yüzeyleri.
-  const bx=diagX+16,by=y+48,bw=132,bh=86,cx=bx+bw/2,cy=by+bh/2;
-  rect(c,bx,by,bw,bh);
-  line(c,bx,by,bw,bh);line(c,bx+bw,by,-bw,bh);
-  line(c,cx,by,0,bh);line(c,bx,cy,bw,0);
-  c.fillStyle='#fff';c.beginPath();c.arc(cx,cy,5,0,Math.PI*2);c.fill();c.stroke();
-  const pts=[[cx,cy],[bx+29,by+24],[bx+29,by+62],[bx+103,by+24],[bx+103,by+62]];
-  pts.forEach(([xx,yy],i)=>{c.beginPath();c.arc(xx,yy,3.5,0,2*Math.PI);c.fill();c.stroke();
-    text(c,String(i+1),xx+(i===0?9: i===1||i===2?9:-15),yy+(i===0?-12:12),10,true,20);
-  });
-  const circleX=diagX+diagramW-49,circleY=cy,radius=39;
-  c.beginPath();c.ellipse(circleX,circleY,37,46,0,0,Math.PI*2);c.stroke();
-  line(c,circleX,circleY-46,0,92);
-  line(c,circleX-37,circleY,74,0);
-  [[-22,-27],[-22,27],[22,-27],[22,27]].forEach(([dx,dy])=>line(c,circleX,circleY,dx,dy));
-  text(c,'1',circleX,circleY-7,10,true,12,'center');
-  [[-21,-20,3],[-21,24,2],[21,-20,4],[21,24,5]].forEach(([dx,dy,n])=>text(c,String(n),circleX+dx,circleY+dy,10,true,10,'center'));
-  // Son satır y = 1073; A4 kağıdın altından 50px güvenli pay.
-}
-
 export function getMinBoxSize(recordType, device){
   const rowsCount=(device?.measurements||[]).length || (recordType==='laser'?4:recordType==='three'?3:2);
   const m=getOriginalSectionMetrics(recordType,rowsCount);
@@ -218,7 +115,12 @@ export function computeFoyLayout(record){
  const availableHeight=H-67-top;
  const batches=[];
  if(record.type==='scale'){
-   for(let i=0;i<record.devices.length;i++)batches.push({devices:[record.devices[i]],rows:1,blockH:415});
+   const probe=document.createElement('canvas').getContext('2d');
+   for(const device of record.devices){
+     const scaleNotes=planScaleNotes(probe,device.notes);
+     batches.push({devices:[device],scaleNotes});
+     scaleNotes.continuations.forEach((lines,i)=>batches.push({devices:[device],scaleNotes,continuation:{lines,index:i+1}}));
+   }
  }else{
    for(let i=0;i<record.devices.length;){
      // Açıklama uzadıkça cihaz kartını büyüt; sığmayan cihazları sonraki sayfaya aktar.
@@ -244,7 +146,7 @@ export function computeFoyLayout(record){
  const customBoxes=record.boxSizes||{};
  const pages=batches.map((batch,page)=>{
   if(record.type==='scale'){
-   return {page,isScale:true,devices:batch.devices,boxes:[]};
+   return {page,isScale:true,devices:batch.devices,scaleNotes:batch.scaleNotes,continuation:batch.continuation,boxes:[]};
   }
   const boxes=[];
   const rowCount=Math.ceil(batch.devices.length/cols);
@@ -320,7 +222,8 @@ function renderPage(layout,p,page){
  const record=layout.record;
   const {canvas,c}=canvasPage();
   if(p.isScale){
-   scalePage(c,p.devices[0],record);
+   if(p.continuation)drawScaleNotesContinuation(c,p.devices[0],record,p.continuation.lines,p.continuation.index,W,H);
+   else drawScaleForm(c,p.devices[0],record,p.scaleNotes,W,H);
   }else{
    const compact=p.compact;
    text(c,txt(record.title||'Kalibrasyon Föyü').toLocaleUpperCase('tr-TR'),W/2,compact?28:57,compact?15:19,true,710,'center');
@@ -366,7 +269,7 @@ export async function makeExportFiles(record,kind){
    const pdf=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
    for(let i=0;i<total;i++){
      const canvas=renderPage(layout,layout.pages[i],i);
-     try{if(i)pdf.addPage();pdf.addImage(canvas.toDataURL('image/jpeg',.86),'JPEG',0,0,210,297,undefined,'FAST')}
+     try{if(i)pdf.addPage();record.type==='scale'?pdf.addImage(canvas.toDataURL('image/png'),'PNG',0,0,210,297,undefined,'FAST'):pdf.addImage(canvas.toDataURL('image/jpeg',.86),'JPEG',0,0,210,297,undefined,'FAST')}
      finally{canvas.width=0;canvas.height=0}
    }
    return [{blob:pdf.output('blob'),name:base+'.pdf',mime:'application/pdf'}];

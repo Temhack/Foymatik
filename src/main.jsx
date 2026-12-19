@@ -14,7 +14,7 @@ import './appearance.css';
 import './workflow.css';
 import './premium.css';
 
-const APP_VERSION='v0.13.3';
+const APP_VERSION='v0.13.4';
 const KEY='foymatik_records_v1';
 const TYPES={
   two:{label:'2’li Föy',name:'2’li ölçüm föyü',cols:3,rows:2,icon:Layers2,description:'Üç cihaz yan yana, standart ölçüm girişleri'},
@@ -373,7 +373,7 @@ function App(){
     <li><b>2’li Föy:</b> 3 sütun düzeninde cihaz başı 2 ölçüm satırlı standart föy.</li>
     <li><b>3’lü Föy:</b> 3 sütun düzeninde cihaz başı 3 ölçüm satırlı çoklu ölçüm föyü.</li>
     <li><b>Lazer Termometre:</b> 2 normal ölçüm + <b>LAZER</b> ara başlığı altında 2 lazer ölçüm satırı.</li>
-    <li><b>Terazi Kalibrasyon:</b> Tam sayfa A4 formda gösterge hatası (Min, %25, %50, %75, %100), tekrarlanabilirlik ve merkez dışı yükleme testleri.</li>
+    <li><b>Terazi Kalibrasyon:</b> Örnek terazi kalibrasyon formuna göre tam sayfa A4: etiket kontrolü, gösterge hatası (Min, %25, %50, %75, %100), tekrarlanabilirlik ve beş konumlu merkez dışı yükleme testleri. Çok uzun açıklamalar gerektiğinde devam sayfasına taşınır.</li>
     <li><b>Kal. Yapan / Val. Yapan Değişimi:</b> Genel föy bilgilerindeki satır etiketi tek tuşla <b>Kal. Yapan</b> ve <b>Val. Yapan</b> arasında değiştirilebilir.</li>
     <li><b>Cihaza Özel Alanlar:</b> Her cihaz için ayrı varlık no, referans, ölçümü yapan kişi, tarih ve not/açıklama girilebilir (boş bırakılırsa ortak föy bilgileri kullanılır).</li>
    </ul>
