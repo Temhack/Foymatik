@@ -1,7 +1,10 @@
+import {locationFor,resolveCertificateLocation,normalizedAsset} from './certificateLocations.js';
+import {templateFor,gramField} from './certificateAoe.js';
+export {locationFor};
 // Doğrulama belgeleri yalnızca föyde gerçekten kaydedilmiş ölçümleri kullanır.
 export const FIRMS=['Kerman','Metroloji'];
 export const PROCEDURES=['Doğrulama'];
-export const CATEGORIES={two:['MT'],three:['MT'],laser:['MT','DT'],scale:[]};
+export const CATEGORIES={two:['MT','AOE'],three:['MT','AOE'],laser:['MT','DT','AOE'],scale:[]};
 export const supportsCertificate=record=>!!CATEGORIES[record?.type]?.length;
 export const str=value=>value==null?'':String(value);
 const has=value=>str(value).trim()!=='';
@@ -10,6 +13,7 @@ export const validDevices=record=>(record?.devices||[]).filter(d=>has(d.asset));
 export const dateText=value=>/^\d{4}-\d{2}-\d{2}$/.test(str(value))?str(value).split('-').reverse().join('.'):str(value);
 export function categoryFor(record,device){
   if(!supportsCertificate(record))return '';
+  if(normalizedAsset(device?.asset).includes('AOE'))return 'AOE';
   // Hazır referans değeri tek başına lazer ölçümü değildir.
   return record.type==='laser'&&(device.measurements||[]).slice(2,4).some(r=>has(r?.reading))?'DT':'MT';
 }
@@ -44,10 +48,6 @@ export function certificateHasTD(cert){
 }
 const display=v=>has(v)?str(v):'—';
 const decimalDisplay=v=>parseMeasurement(v)?str(v).replace('.',','):display(v);
-export function locationFor(asset,locations={}){
-  const code=str(asset).toUpperCase().trim();
-  return locations[code]||locations[code.split('-')[0]]||'';
-}
 export function environmentFor(values={}){
   const result=[];
   for(const [label,unit,prefix] of [['Sıcaklık','°C','temp'],['Nem','% RH','humidity']]){
@@ -63,43 +63,46 @@ function modelFromBrand(brand){return str(brand).match(/\b\d{2}\.\d{4}\b/)?.[0]|
 export function certificateFor(record,device,options){
   if(!record||!device||!has(device.asset))throw Error('Varlık numarası eksik.');
   const category=categoryFor(record,device);
-  if(!category||!FIRMS.includes(options.firm)||(options.procedureType&&!PROCEDURES.includes(options.procedureType)))throw Error('Yalnızca MT ve DT doğrulama sertifikaları hazırlanabilir.');
-  const rows=device.measurements||[],dual=category==='DT';
-  const indices=dual?[0,1,2,3]:record.type==='three'?[0,1,2]:[0,1];
-  let missing=0,invalid=0,measured=0,toleranceMissing=0;
-  const tol=toleranceText(options.tolerance??'2');
+  if(!category||!FIRMS.includes(options.firm)||(options.procedureType&&!PROCEDURES.includes(options.procedureType)))throw Error('Yalnızca MT, DT ve AOE doğrulama sertifikaları hazırlanabilir.');
+  const rows=device.measurements||[],dual=category==='DT',aoe=category==='AOE',unit=aoe?'g':'°C';
+  const indices=aoe?[0,1]:dual?[0,1,2,3]:record.type==='three'?[0,1,2]:[0,1];
+  let missing=0,invalid=0,measured=0,toleranceMissing=0,invalidTolerance=0;
+  const defaults=options.defaults||{}, batch=options.batch||{}, group=options.groups?.[category]||{}, local=options.deviceOverride||{};
+  const tpl=templateFor(options.firm,category,defaults);
+  const choose=(key,...fallback)=>Object.hasOwn(local,key)?str(local[key]).trim():Object.hasOwn(group,key)?str(group[key]).trim():[...fallback,tpl[key]].find(has)||'';
+  const aoeExtra=aoe&&rows.slice(2).some(r=>has(r?.reading));
+  if(aoeExtra)invalid++;
+  const toleranceAt=i=>aoe?toleranceText(choose('tolerance'+(i+1))):toleranceText(options.tolerance??'2');
   const results=indices.map(i=>{
     const {ref,reading}=rows[i]||{};
     if(!has(ref)||!has(reading))missing++;
     if((has(ref)&&!parseMeasurement(ref))||(has(reading)&&!parseMeasurement(reading)))invalid++;
     if(parseMeasurement(ref)&&parseMeasurement(reading))measured++;
-    if(tol===null)invalid++;
+    const tol=toleranceAt(i);
+    if(tol===null){invalid++;invalidTolerance++;}
     if(!tol)toleranceMissing++;
-    return [dual&&i>=2?'Infrared (lazer) ölçümü':'Saplama prob ölçümü',decimalDisplay(ref),decimalDisplay(reading),display(deviation(ref,reading)),display(tol)];
+    return [aoe?(has(ref)?decimalDisplay(ref)+' g Ölçümü':'Ölçüm '+(i+1)):dual&&i>=2?'Infrared (lazer) ölçümü':'Saplama prob ölçümü',decimalDisplay(ref),decimalDisplay(reading),display(deviation(ref,reading)),display(tol)];
   });
-  const defaults=options.defaults||{}, batch=options.batch||{}, group=options.groups?.[category]||{}, local=options.deviceOverride||{};
-  const tpl=defaults.templates?.[options.firm+'-'+category]||{};
-  const choose=(key,...fallback)=>[local[key],group[key],...fallback,tpl[key]].find(has)||'';
   // Kullanıcının föy verileri mevcutsa şablon değerini ezebilir; boş olanlar onaylanabilir örnekten gelir.
   const manufacturer=choose('manufacturer',device.brand&&!modelFromBrand(device.brand)?device.brand:device.brand?.split(/\s+/)[0]);
   const model=choose('model',modelFromBrand(device.brand));
-  const range=choose('range',device.range),resolution=choose('resolution',device.resolution);
+  const range=aoe?gramField(choose('range',device.range)):choose('range',device.range),resolution=aoe?gramField(choose('resolution',device.resolution)):choose('resolution',device.resolution);
   const customer=valueOr(batch.customer,valueOr(record.customer,defaults.customer));
-  const place=valueOr(local.location,valueOr(batch.location,valueOr(device.location,locationFor(device.asset,defaults.locations))));
+  const place=resolveCertificateLocation(device,options);
   const reference=choose('reference',device.reference,record.reference);
   const procedure=choose('procedure'),method=choose('method');
   const date=valueOr(device.date,record.date);
   const environment=environmentFor(options.environment);
   const fields=[
-   ['Varlık no',device.asset],['Cihaz grubu',category],['Cihaz','Göstergeli Sıcaklık Ölçer'],
+   ['Varlık no',device.asset],['Cihaz grubu',category],['Cihaz',aoe?'Terazi':'Göstergeli Sıcaklık Ölçer'],
    ['Müşteri / birim',customer],['Ölçüm tarihi',dateText(date)],['Ölçümü yapan',valueOr(device.operator,record.operator)],
    ['Referans',reference],['Marka',manufacturer],['Model',model],['Seri no',''],['Kullanım yeri',place],
    ['Çalışma aralığı',range],['Çözünürlük',resolution],
-  ].map(([label,value])=>[label,label==='Seri no'?'':display(value)]);
+  ].map(([label,value])=>[label,label==='Seri no'||label==='Kullanım yeri'?str(value):display(value)]);
   return {
-   asset:str(device.asset).trim(),firm:options.firm,category,procedure:'Doğrulama',unit:'°C',
-   source:str(record.title),fields,sections:[{title:'Termometre göstergesi',headers:['Ölçüm bölgesi','Referans (°C)','Gösterge (°C)','Sapma (°C)','Tolerans (°C)'],rows:results}],
-   missing,invalid,measured,toleranceMissing,method,procedureText:procedure,environment,deviceType:choose('deviceType'),
+   asset:str(device.asset).trim(),firm:options.firm,category,procedure:'Doğrulama',unit,
+   source:str(record.title),fields,sections:[{title:aoe?'Terazi göstergesi':'Termometre göstergesi',headers:['Ölçüm bölgesi',...['Referans','Gösterge','Sapma','Tolerans'].map(v=>v+' ('+unit+')')],rows:results}],
+   missing,invalid,measured,toleranceMissing,invalidTolerance,aoeExtra,method,procedureText:procedure,environment,deviceType:choose('deviceType'),
    emissivity:dual?choose('emissivity'):'',distance:dual?choose('distance'):'',receiptDate:dateText(batch.receiptDate||(options.firm==='Kerman'?date:'')),metadataComplete:!!(customer&&place&&manufacturer&&model&&range&&resolution&&reference&&procedure&&method&&environment.every(e=>e.valid&&has(e.uncertainty))),
    notes:[...(has(record.notes)?[['Genel not',str(record.notes)]]:[]),...(has(device.notes)?[['Cihaz açıklaması',str(device.notes)]]:[])],
   };

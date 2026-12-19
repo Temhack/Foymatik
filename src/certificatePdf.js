@@ -111,11 +111,14 @@ function procedureLines(value){
   if(v==='Referans termometre ile kalibrasyon banyosunda karşılaştırma yöntemi')return ['Referans termometre ile kalibrasyon banyosu ile karşılaştırma yöntemine göre ölçümler alınmıştır.','Measurements were taken using the comparison method against a reference thermometer in a calibration bath.'];
   if(v==='Referans termometre, kalibrasyon banyosu ve Blackbody siyah cisim kalibratörü ile karşılaştırma yöntemi')return ['Referans termometre ile kalibrasyon banyosu ve Blackbody siyah cisim kalibratörü ile karşılaştırma yöntemine göre ölçümler alınmıştır.','Measurements were taken by comparison with a reference thermometer, bath and blackbody calibrator.'];
   if(v==='Referans termometre karşılaştırma yöntemi')return ['Referans termometre karşılaştırma yöntemine göre ölçümler yapılmıştır.','Measurements were taken according to the reference thermometer comparison method.'];
+  if(v==='Referans M1 sınıfı kütleler ile karşılaştırma yöntemine göre ölçümler yapılmıştır.')return [v,'Measurements were performed by comparison with reference Class M1 masses.'];
+  if(v==='M1 Sınıfı kütleler ile terazi kullanıldığı yerde karşılaştırma yöntemine göre doğrulaması yapılmıştır.')return [v,'Verification was performed on site by comparison with Class M1 masses.'];
   return [v,''];
 }
 function methodLines(value){
   const v=shown(value);
   if(v==='T-15 Göstergeli Sıcaklık Ölçer Doğrulama Talimatı')return [v+"'na uygun olarak yapılmıştır.",'Performed according to the T-15 temperature gauge verification instruction.'];
+  if(v==='T-16 Terazi Doğrulama Talimatı')return [v+"'na uygun olarak yapılmıştır.",'Performed according to the T-16 Scale Verification Instruction.'];
   const m=v.match(/^(DT\.\d+) Doğrulama Talimatı$/i);
   if(m)return [m[1]+' Doğrulama talimatına uygun olarak yapılmıştır.','Verification '+m[1]+' made according to instructions.'];
   return [v,''];
@@ -164,7 +167,7 @@ function kermanHeader(p,cert,date,num,signed,logo,tagline){
     p.t('LABORATUVAR CİHAZLARI SAN. Ve TİC. LTD. ŞTİ.',176.8,64.2,11.04,'bold');
     p.t('Y.Dudullu Mah.Aydemir Sk.Ekin San.Sit.B Blok No:51',212.7,82.2,8.04,'italic');
     p.t('Ümraniye/İSTANBUL',270.6,92.5,8.04,'italic');
-    idBox(p,cert.asset,date,num===2?[469.17,71.86,60,19.83]:[468.42,65.37,60,19.75],true,num===3&&cert.category==='DT'?'.':'-');
+    idBox(p,cert.asset,date,num===2?[469.17,71.86,60,19.83]:[468.42,65.37,60,19.75],true,num===3&&['DT','AOE'].includes(cert.category)?'.':'-');
   }
 }
 function metroHeader(p,cert,date,num,signed,logo){
@@ -222,20 +225,25 @@ function envTable(p,cert,k){
     [r.start,r.end,r.average,r.uncertainty].forEach((v,j)=>p.t(v,cent[j],yy+.8,k?9:8.64,'normal','center',k?66:74,'Çevre şartı'));
   }
 }
-function referenceTable(p,cert,k){
-  const ref=splitReference(cert);
+function referenceTable(p,cert,k,multi=false){
+  const refs=(multi?shown(cert).split(/\n\s*\n/):[shown(cert)]).filter(Boolean).map(splitReference);
+  if(refs.length>(k?2:3))throw Error('Referans tablosuna en fazla '+(k?2:3)+' cihaz sığar.');
   if(k){
     p.t('Verifikasyonda kullanılan cihazlar',36.4,297.2,9.96,'bold');p.t('/Equipments',195.6,297.2,8.04,'italic');
     const xs=[34.92,177.74,273.29,368.83,464.38,560.38],heads=['Cihaz / Device','İmalatçısı / Man.','Seri No./ Sr. N.','Sertifika No./ Cert. N.','İzlenebilirlik/Traceability'];
-    const values=[ref.device.toLocaleUpperCase('tr-TR'),ref.manufacturer,ref.serial,ref.certificate,ref.trace];
     heads.forEach((v,i)=>p.t(v,(xs[i]+xs[i+1])/2,307.2,7.6,'normal','center',xs[i+1]-xs[i]-4));
-    values.forEach((v,i)=>p.p(v,i===0?36.1:(xs[i]+xs[i+1])/2,i===0?318.8:325,Math.max(1,xs[i+1]-xs[i]-6),8.04,i===0?2:1,'normal',i===0?'left':'center',heads[i]));
+    refs.forEach((ref,r)=>{
+      const values=[ref.device.toLocaleUpperCase('tr-TR'),ref.manufacturer,ref.serial,ref.certificate,ref.trace];
+      values.forEach((v,i)=>p.p(v,i===0?36.1:(xs[i]+xs[i+1])/2,r===0?(i===0?318.8:325):343,Math.max(1,xs[i+1]-xs[i]-6),8.04,i===0&&r===0?2:1,'normal',i===0?'left':'center',heads[i]));
+    });
   }else{
     p.label('Doğrulamada Kullanılan Cihazlar:','Equipments used in calibration',34.3,575.3,9.6,7.68,9.9);
     const xs=[33,202.92,307.68,432.6,551.16],heads=['Cihaz / Device','Seri No./ Sr. N.','Sertifika No./ Cert. N.','İzlenebilirlik/Traceability'];
-    const values=[ref.device+(ref.manufacturer?' — '+ref.manufacturer:''),ref.serial,ref.certificate,ref.trace];
     heads.forEach((v,i)=>p.t(v,i===0?34.1:(xs[i]+xs[i+1])/2,595.3,7.68,'normal',i===0?'left':'center',xs[i+1]-xs[i]-4));
-    values.forEach((v,i)=>p.p(v,i===0?34.1:(xs[i]+xs[i+1])/2,608.2,xs[i+1]-xs[i]-6,7.68,1,'normal',i===0?'left':'center',heads[i]));
+    refs.forEach((ref,r)=>{
+      const values=[ref.device+(ref.manufacturer?' — '+ref.manufacturer:''),ref.serial,ref.certificate,ref.trace];
+      values.forEach((v,i)=>p.p(v,i===0?34.1:(xs[i]+xs[i+1])/2,608.2+11.88*r,xs[i+1]-xs[i]-6,7.68,1,'normal',i===0?'left':'center',heads[i]));
+    });
   }
 }
 function kermanDetails(ctx,cert,f,signed){
@@ -247,7 +255,7 @@ function kermanDetails(ctx,cert,f,signed){
   p.label('Prosedür','Procedures',36.4,206.8);colon(212.8);
   const [proc,procEn]=procedureLines(cert.procedureText);p.p(proc,179.5,206.7,374,9,2,'normal','left','Prosedür');p.t(procEn,179.5,227.2,6.96,'italic','left',374,'Prosedür (EN)');
   p.label('Çevre Şartları','Environmental Conditions',36.4,248.4);colon(254.4);envTable(p,cert,true);
-  referenceTable(p,f('Referans'),true);
+  referenceTable(p,f('Referans'),true,cert.category==='AOE');
   p.t('Cihaza ait bilgiler',36.4,355.4,9.96,'bold');p.t('The information for device',131.4,355.4,6.96,'italic');
   const labels=[['Üretici','Manufacturer','Marka',367.2,371.6],['Model','Model','Model',388.4,392.3],['Seri No.','Serial Number','',409.5,413.4]];
   labels.forEach(([tr,en,key,ly,vy])=>{p.t(tr,36.4,ly);p.t(en,35.9,ly+10,6.96,'italic');p.t(':',126,vy,8.04);if(key)p.t(f(key),131.8,vy,9,'normal','left',161,tr);});
@@ -289,7 +297,7 @@ function metroCover(ctx,cert,f,logo,art,signed){
   p.label('Doğrulama Metodu','Calibration method',34.3,514.6,9.6,6.72,9.6);p.t(':',153.1,520.3,9.6);
   const [method,methodEn]=methodLines(cert.method);p.t(method,159.4,514.8,9.6,'normal','left',386,'Doğrulama metodu');p.t(methodEn,159.4,524,6.72,'italic','left',386,'Doğrulama metodu (EN)');
   p.label('Çevre Şartları','Environmental Conditions',34.3,538.3,9.6,6.72,9.6);p.t(':',153.1,544.2,9.6);envTable(p,cert,false);
-  referenceTable(p,f('Referans'),false);signatures(p,cert,art,false,signed);
+  referenceTable(p,f('Referans'),false,cert.category==='AOE');signatures(p,cert,art,false,signed);
   p.t('e-mail:metrolojikal@gmail.com',411.5,785.8,7.68);disclaimer(p,false,797.2,signed);return p;
 }
 function drawTable(p,xs,top,headerH,rowH,rows,headers,opts={}){
@@ -324,13 +332,13 @@ function kermanResults(ctx,cert,f,signed){
   const p=new Page(ctx,'kermanResults');kermanHeader(p,cert,f('Ölçüm tarihi'),3,signed);
   p.t('Ölçüm Sonuçları',36.1,124.2,9,'bold');p.t('/ ',110.2,124.2,9.96);p.t('Measuring Results',115.7,124.2,6.96,'italic');p.t(':',174.3,124.2,9.96);p.t(cert.unit,208.5,124.2,9.96);
   if(cert.category==='DT'&&cert.emissivity)p.t(cert.emissivity+' Emisivite',275.2,123.6,9.96);
-  const rows=cert.sections[0].rows.map((r,i)=>[i<2||cert.category!=='DT'?'Saplama Prop Ölçümü':'Infrared (Lazer) Ölçümü'+(cert.distance?'\n(Ölçüm Mesafesi '+cert.distance+')':''),...r.slice(1)]);
+  const rows=cert.sections[0].rows.map((r,i)=>[cert.category==='AOE'?r[0]:i<2||cert.category!=='DT'?'Saplama Prop Ölçümü':'Infrared (Lazer) Ölçümü'+(cert.distance?'\n(Ölçüm Mesafesi '+cert.distance+')':''),...r.slice(1)]);
   const headers=[
     [['Ölçüm Bölgesi',9.96,'bold',26.6],['Measurement Zone',9.96,'italic',39.1]],
-    [['Referans Değer',8.04,'bold',21.7],['Reference Values',8.04,'italic',32.1],['°C',8.04,'italic',42.4]],
-    [['Test Cihazı',8.04,'bold',16.4],['Değeri',8.04,'bold',27],['Test Device Value',8.04,'italic',37.4],['°C',8.04,'italic',47.7]],
-    [['Sapma',8.04,'bold',21.7],['Deviation',8.04,'italic',32.1],['°C',8.04,'italic',42.4]],
-    [['Tolerans',8.04,'bold',21.7],['Tolerance',8.04,'italic',32.1],['°C',8.04,'italic',42.4]]
+    [['Referans Değer',8.04,'bold',21.7],['Reference Values',8.04,'italic',32.1],[cert.unit,8.04,'italic',42.4]],
+    [['Test Cihazı',8.04,'bold',16.4],['Değeri',8.04,'bold',27],['Test Device Value',8.04,'italic',37.4],[cert.unit,8.04,'italic',47.7]],
+    [['Sapma',8.04,'bold',21.7],['Deviation',8.04,'italic',32.1],[cert.unit,8.04,'italic',42.4]],
+    [['Tolerans',8.04,'bold',21.7],['Tolerance',8.04,'italic',32.1],[cert.unit,8.04,'italic',42.4]]
   ];
   const bottom=drawTable(p,[58.32,201.65,273.29,344.95,416.59,488.26],162.26,59.4,35.65,rows,headers,{font:9.96,kerman:true});
   extraNotes(p,cert,bottom+24,36.4,520,700);disclaimer(p,true,740.5,signed);return p;
@@ -339,13 +347,14 @@ function metroResults(ctx,cert,f,signed){
   const p=new Page(ctx,'metroResults');metroHeader(p,cert,f('Ölçüm tarihi'),2,signed);
   p.t('Ölçüm Sonuçları',34.2,146.5,9.6,'bold');p.t('/ ',112.8,146.5,8.64,'bold');p.t('Measurement Result',117.6,146.5,7.68,'italic');p.t(': '+cert.unit,188.8,146.5,8.64,'bold');
   const headers=(laser=false)=>[
-    [['Referans Değer',7.68,'bold',laser?28.0:21.9],['Reference Values',7.68,'italic',laser?38.1:32],['°C',7.68,'italic',laser?48:42]],
-    [['Test Cihazı Gösterge',7.68,'bold',laser?18:16.9],['Değeri',7.68,'bold',laser?28:27],['Test Device Indicator Value',7.68,'italic',laser?38.1:37.1],...(laser&&cert.emissivity?[['Emisivite '+cert.emissivity,7.68,'italic',48]]:[]),['°C',7.68,'italic',laser?(cert.emissivity?58:48):47]],
-    [['Sapma',7.68,'bold',laser?28:21.9],['Deviation',7.68,'italic',laser?38.1:32],['°C',7.68,'italic',laser?48:42]],
-    [['Tolerans',7.68,'bold',laser?28:21.9],['Tolerance',7.68,'italic',laser?38.1:32],['°C',7.68,'italic',laser?48:42]]
+    [['Referans Değer',7.68,'bold',laser?28.0:21.9],['Reference Values',7.68,'italic',laser?38.1:32],[cert.unit,7.68,'italic',laser?48:42]],
+    [['Test Cihazı Gösterge',7.68,'bold',laser?18:16.9],['Değeri',7.68,'bold',laser?28:27],['Test Device Indicator Value',7.68,'italic',laser?38.1:37.1],...(laser&&cert.emissivity?[['Emisivite '+cert.emissivity,7.68,'italic',48]]:[]),[cert.unit,7.68,'italic',laser?(cert.emissivity?58:48):47]],
+    [['Sapma',7.68,'bold',laser?28:21.9],['Deviation',7.68,'italic',laser?38.1:32],[cert.unit,7.68,'italic',laser?48:42]],
+    [['Tolerans',7.68,'bold',laser?28:21.9],['Tolerance',7.68,'italic',laser?38.1:32],[cert.unit,7.68,'italic',laser?48:42]]
   ];
   const xs=[72.6,180.24,280.32,360.72,455.28];
   let rows=cert.sections[0].rows.map(r=>r.slice(1));
+  if(cert.category==='AOE'){p.t('Terazi Göstergesi /',193.5,194,9.6,'bold');p.t('Scale Indicator',280,194,7.68,'italic');}
   if(cert.category==='DT'){p.t('Ürün Saplama Probu /',172.8,194,9.6,'bold');p.t('Food Immersion Probe',275.4,194,7.68,'italic');}
   let bottom=drawTable(p,xs,208.08,59.4,23.76,cert.category==='DT'?rows.slice(0,2):rows,headers(),{font:9.6});
   if(cert.category==='DT'){
@@ -356,6 +365,7 @@ function metroResults(ctx,cert,f,signed){
 }
 function extraNotes(p,cert,y,x,w,limit){
   const notes=(cert.notes||[]).filter(([,v])=>shown(v));
+  if(cert.aoeExtra){p.t('AOE: İlk iki ölçüm kullanılır. Fazladan ölçümleri 2’li föyde kontrol edin.',x,y,8.5,'bold','left',w);y+=17;}
   if(cert.missing||cert.invalid||cert.toleranceMissing){
     p.t('Kontrol gerekli / Review required',x,y,9,'bold');y+=13;
     p.t(`${cert.missing||0} eksik ölçüm çifti; ${cert.invalid||0} geçersiz değer; ${cert.toleranceMissing||0} eksik tolerans.`,x,y,8.5,'normal','left',w,'Ölçüm uyarısı');y+=17;

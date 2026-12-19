@@ -43,6 +43,12 @@ export async function saveArtworkProfiles(profiles){
   await dbTask('readwrite',s=>s.put(pack,'pack'));
 }
 export async function clearArtworkProfiles(){await dbTask('readwrite',s=>s.delete('pack'));}
+export function matchingArtwork(profiles,firm,category){
+  const all=profiles.filter(p=>p.firm===firm);
+  if(category==='AOE')return all.filter(p=>['AOE','Terazi'].includes(p.category));
+  const temp=all.filter(p=>['MT','DT'].includes(p.category));
+  return temp.length||firm!=='Metroloji'?temp:all;
+}
 export function preferredArtwork(profiles,firm,category){
   const aliases=category==='Terazi'||category==='AOE'?['Terazi','AOE']:category==='Lazer Termometre'?['DT']:[category];
   return profiles.find(p=>p.firm===firm&&aliases.includes(p.category))?.id||'';
@@ -52,11 +58,11 @@ const safeText=(v,n=1600)=>typeof v==='string'?v.trim().slice(0,n):'';
 export function validateCertificateDefaults(value){
   const result={customer:safeText(value?.customer),locations:{},templates:{},alternatives:{},environment:{},environmentSource:safeText(value?.environmentSource,200)};
   for(const k of ['tempStart','tempEnd','tempUncertainty','humidityStart','humidityEnd','humidityUncertainty'])if(safeText(value?.environment?.[k],40))result.environment[k]=safeText(value.environment[k],40);
-  const tpl=t=>Object.fromEntries(['source','manufacturer','model','deviceType','range','resolution','procedure','method','reference','emissivity','distance'].map(k=>[k,safeText(t?.[k])]));
+  const tpl=t=>Object.fromEntries(['source','manufacturer','model','deviceType','range','resolution','procedure','method','reference','emissivity','distance','tolerance1','tolerance2'].map(k=>[k,safeText(t?.[k])]));
   for(const [k,v] of Object.entries(value?.locations||{}).slice(0,100)){
     if(/^[A-Z0-9-]{1,40}$/.test(k)&&safeText(v))result.locations[k]=safeText(v);
   }
-  for(const firm of ['Kerman','Metroloji'])for(const kind of ['MT','DT']){
+  for(const firm of ['Kerman','Metroloji'])for(const kind of ['MT','DT','AOE']){
     const key=firm+'-'+kind;
     if(value?.templates?.[key])result.templates[key]=tpl(value.templates[key]);
     if(Array.isArray(value?.alternatives?.[key]))result.alternatives[key]=value.alternatives[key].slice(0,10).map(tpl);

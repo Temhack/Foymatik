@@ -3,7 +3,10 @@ import {m as motion,useReducedMotion} from 'motion/react';
 import {ArrowLeft, CheckSquare, Download, Eye, FileCheck, FileText, FolderOpen, Package, AlertCircle} from 'lucide-react';
 import {FIRMS,supportsCertificate,categoryFor,toleranceText,certificateFor,validDevices,dateText,environmentFor,certificateHasTD} from './certificateData.js';
 import {exportCertificates,renderCertificatePages} from './certificatePdf.js';
-import {readArtworkSettings,saveArtworkSettings,loadArtworkSettings,clearArtworkProfiles,preferredArtwork,validateCertificateDefaults} from './certificateArtwork.js';
+import {readArtworkSettings,saveArtworkSettings,loadArtworkSettings,clearArtworkProfiles,preferredArtwork,matchingArtwork,validateCertificateDefaults} from './certificateArtwork.js';
+import {templateFor,AOE_TOLERANCE_FIELDS} from './certificateAoe.js';
+import {resolveCertificateLocation} from './certificateLocations.js';
+import CertificateLocationPicker from './CertificateLocationPicker.jsx';
 import './certificates.css';
 const emptyEnv=()=>({tempStart:'',tempEnd:'',humidityStart:'',humidityEnd:'',tempUncertainty:'0,5',humidityUncertainty:'2'});
 const groupFields=[['manufacturer','İmalatçı'],['model','Model'],['range','Ölçüm aralığı'],['resolution','Çözünürlük'],['procedure','Prosedür'],['method','Doğrulama metodu'],['reference','Doğrulamada kullanılan referans cihaz']];
@@ -24,7 +27,7 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
   const [batch,setBatch]=useState({});
   const [deviceOverrides,setDeviceOverrides]=useState({});
   const [environment,setEnvironment]=useState(emptyEnv);
-  const [profileId,setProfileId]=useState('');
+  const [profileIds,setProfileIds]=useState({});
   const [confirmed,setConfirmed]=useState(false);
   const [issueDate,setIssueDate]=useState('');
   const [artworkStatus,setArtworkStatus]=useState('');
@@ -36,17 +39,18 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
   useEffect(()=>{let live=true;loadArtworkSettings().then(p=>{if(live){setSettings(p);setEnvironment({...emptyEnv(),...p.defaults.environment})}}).catch(()=>{});return()=>{live=false};},[]);
   const chosen=devices.filter(d=>selected.includes(d.id));
   const mtCount=chosen.filter(d=>categoryFor(record,d)==='MT').length;
-  const dtCount=chosen.length-mtCount;
-  const kinds=[...(mtCount?['MT']:[]),...(dtCount?['DT']:[])];
-  const categoryLabel=kinds.join(' + ')||'MT / DT';
-  const kindKey=dtCount&&!mtCount?'DT':'MT';
-  const matchingProfiles=profiles.filter(p=>p.firm===firm&&(['MT','DT'].includes(p.category)||firm==='Metroloji'&&!profiles.some(q=>q.firm===firm&&['MT','DT'].includes(q.category))));
-  useEffect(()=>{
-    const list=profiles.filter(p=>p.firm===firm&&(['MT','DT'].includes(p.category)||firm==='Metroloji'&&!profiles.some(q=>q.firm===firm&&['MT','DT'].includes(q.category))));
-    setProfileId(preferredArtwork(list,firm,kindKey)||list[0]?.id||'');
-  },[profiles,firm,kindKey]);
-  useEffect(()=>{setConfirmed(false)},[recordId,firm,selected,tolerance,groups,batch,deviceOverrides,environment,profileId,issueDate,settings]);
-  const profile=matchingProfiles.find(p=>p.id===profileId);
+  const dtCount=chosen.filter(d=>categoryFor(record,d)==='DT').length;
+  const aoeCount=chosen.filter(d=>categoryFor(record,d)==='AOE').length;
+  const kinds=useMemo(()=>[...(mtCount?['MT']:[]),...(dtCount?['DT']:[]),...(aoeCount?['AOE']:[])],[mtCount>0,dtCount>0,aoeCount>0]);
+  const categoryLabel=kinds.join(' + ')||'MT / DT / AOE';
+  const profileChoices=useMemo(()=>Object.fromEntries(kinds.map(kind=>[kind,matchingArtwork(profiles,firm,kind)])),[profiles,firm,kinds]);
+  const selectedProfiles=useMemo(()=>Object.fromEntries(kinds.map(kind=>{
+    const choices=profileChoices[kind]||[];
+    const id=profileIds[kind]??(preferredArtwork(choices,firm,kind)||choices[0]?.id||'');
+    return [kind,choices.find(p=>p.id===id)||null];
+  })),[kinds,profileChoices,profileIds,firm]);
+  useEffect(()=>{setProfileIds({})},[profiles,firm]);
+  useEffect(()=>{setConfirmed(false)},[recordId,firm,selected,tolerance,groups,batch,deviceOverrides,environment,profileIds,issueDate,settings]);
   function selectRecord(id){
     setRecordId(id);setSelected(validDevices(eligibleRecords.find(r=>r.id===id)).map(d=>d.id));
     setBatch({});setGroups({});setDeviceOverrides({});setEnvironment({...emptyEnv(),...defaults.environment});setTolerance('2');setConfirmed(false);
@@ -66,11 +70,12 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
   const warningCount=baseCerts.filter(c=>c.cert.missing||c.cert.invalid||c.cert.toleranceMissing).length;
   const tdCount=baseCerts.filter(c=>certificateHasTD(c.cert)).length;
   const incompleteMetadata=baseCerts.filter(c=>!c.cert.metadataComplete).length;
-  const eligible=!!(profile&&issueDate&&baseCerts.length&&!warningCount&&!incompleteMetadata);
+  const allProfiles=kinds.length>0&&kinds.every(kind=>!!selectedProfiles[kind]);
+  const eligible=!!(allProfiles&&issueDate&&baseCerts.length&&!warningCount&&!incompleteMetadata);
   const signed=confirmed&&eligible;
-  const certs=useMemo(()=>signed?baseCerts.map(c=>({...c,cert:{...c.cert,artwork:profile,issueDate:dateText(issueDate)}})):baseCerts,[baseCerts,signed,profile,issueDate]);
+  const certs=useMemo(()=>signed?baseCerts.map(c=>({...c,cert:{...c.cert,artwork:selectedProfiles[c.cert.category],issueDate:dateText(issueDate)}})):baseCerts,[baseCerts,signed,selectedProfiles,issueDate]);
   const current=certs.find(c=>c.id===previewId)||certs[0];
-  const badTolerance=toleranceText(tolerance)===null;
+  const badTolerance=(kinds.some(kind=>kind!=='AOE')&&toleranceText(tolerance)===null)||baseCerts.some(c=>c.cert.invalidTolerance>0);
   const available=certs.length>0&&!busy&&!badTolerance&&(!confirmed||eligible);
   useEffect(()=>{
     if(!showPreview||!current){setImages([]);return;}
@@ -87,9 +92,17 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
   const setBatchValue=(k,value)=>setBatch(prev=>({...prev,[k]:value}));
   const setGroupValue=(kind,k,value)=>setGroups(prev=>({...prev,[kind]:{...prev[kind],[k]:value}}));
   const env=environmentFor(environment);
+  const autoPlaces=chosen.map(d=>resolveCertificateLocation(d,{defaults,deviceOverride:deviceOverrides[d.id]}));
+  const commonAutoPlace=autoPlaces.length&&autoPlaces.every(v=>v===autoPlaces[0])?autoPlaces[0]:'';
+  const clearBatchLocation=()=>setBatch(prev=>{const next={...prev};delete next.location;return next});
+  const setDeviceValue=(id,k,value)=>setDeviceOverrides(prev=>({...prev,[id]:{...prev[id],[k]:value}}));
+  const clearDeviceLocation=id=>setDeviceOverrides(prev=>{const next={...prev[id]};delete next.location;return {...prev,[id]:next}});
+  const getField=(cert,label)=>{const v=cert.fields.find(f=>f[0]===label)?.[1];return v==='—'?'':v??'';};
+  const referencePlaceholder='M1 Sınıfı Kütle Seti — BAYKON\nSeri No: ...\nSertifika No: ...\nİzlenebilirlik: ...';
+
   return <section className="content certificates-page">
     <button type="button" className="back" onClick={onBack}><ArrowLeft size={17}/> Föylere dön</button>
-    <motion.div className="cert-heading" initial={reducedMotion?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:0.28,ease:[0.22,1,0.36,1]}}><div><h1><FileCheck size={27}/> MT / DT Sertifikaları</h1><p>Bir föy seç, cihazları işaretle ve doğrulama sertifikalarını topluca hazırla.</p></div></motion.div>
+    <motion.div className="cert-heading" initial={reducedMotion?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} transition={{duration:0.28,ease:[0.22,1,0.36,1]}}><div><h1><FileCheck size={27}/> MT / DT / AOE Sertifikaları</h1><p>Bir föy seç, cihazları işaretle ve doğrulama sertifikalarını topluca hazırla.</p></div></motion.div>
     <div className="cert-layout">
       <div className="cert-main">
         <div className="cert-card">
@@ -98,8 +111,8 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
             <option value="">Föy seç…</option>
             {eligibleRecords.map(r=><option key={r.id} value={r.id}>{r.title} · {dateText(r.date)} · {r.devices?.length||0} cihaz</option>)}
           </select></label>
-          {!eligibleRecords.length&&<p className="cert-muted">MT / DT ölçümleri olan 2’li, 3’lü veya lazer föyünü kaydettikten sonra burada seçebilirsin.</p>}
-          {record&&<p className="cert-muted">{devices.length} varlık numaralı cihaz · {mtCount} MT / {dtCount} DT seçili</p>}
+          {!eligibleRecords.length&&<p className="cert-muted">MT / DT / AOE ölçümleri olan 2’li, 3’lü veya lazer föyünü kaydettikten sonra burada seçebilirsin.</p>}
+          {record&&<p className="cert-muted">{devices.length} varlık numaralı cihaz · {mtCount} MT / {dtCount} DT / {aoeCount} AOE seçili</p>}
         </div>
         <div className="cert-card">
           <h2><FileText size={20}/> Sertifika seçimi</h2>
@@ -108,31 +121,34 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
             <label className="field"><span>Cihaz / şablon türü (otomatik)</span><input aria-label="Cihaz / şablon türü" readOnly value={categoryLabel}/></label>
             <label className="field"><span>İşlem türü</span><input readOnly value="Doğrulama / Validasyon"/></label>
           </div>
-          <p className="cert-muted">Lazer göstergesi girilmiş cihazlar DT (dual temp), diğerleri MT olarak hazırlanır.</p>
-          {configured&&<><div className="cert-subfields"><label className="field"><span>Ortak tolerans (°C)</span><input inputMode="decimal" value={tolerance} disabled={busy} onChange={e=>setTolerance(e.target.value)}/></label></div>
+          <p className="cert-muted">AOE kodlu cihazlar AOE (terazi doğrulama), lazer ölçümü olanlar DT, diğerleri MT olarak hazırlanır. AOE için 2’li föy kullan.</p>
+          {configured&&<>{kinds.some(kind=>kind!=='AOE')&&<div className="cert-subfields"><label className="field"><span>Ortak MT / DT toleransı (°C)</span><input inputMode="decimal" value={tolerance} disabled={busy} onChange={e=>setTolerance(e.target.value)}/></label></div>}
+          {aoeCount>0&&<p className="cert-muted">AOE toleranslarını aşağıda iki ölçüm noktası için ayrı ayrı gram cinsinden gir.</p>}
           {badTolerance&&<p className="cert-error">Toleransı negatif olmayan bir sayı olarak gir.</p>}</>}
           <div className="cert-artwork">
             <h3>Özel sertifika ayarları / imza ve kaşe</h3>
             <p className="cert-muted">Güncel JSON dosyasını bir kez içe aktar. Şablon bilgileri ve imza görselleri bu tarayıcıda saklanır.</p>
             <div className="cert-artwork-actions"><label className="field"><span>Özel ayar dosyası (.json)</span><input type="file" accept=".json,application/json" disabled={busy} onChange={e=>{importArtwork(e.target.files?.[0]);e.target.value=''}}/></label>{profiles.length>0&&<button type="button" className="secondary small" disabled={busy} onClick={removeArtwork}>Özel ayarları sil</button>}</div>
             {artworkStatus&&<p className="cert-muted" role="status">{artworkStatus}</p>}
-            {!defaults.customer&&<p className="cert-muted">Müşteri, konum ve ölçüm cihazı şablonlarını doldurmak için yeni JSON gerekli.</p>}
+            {!defaults.customer&&<p className="cert-muted">Müşteri ve hazır ölçüm cihazı bilgileri için özel JSON dosyasını kullanabilirsin.</p>}
           </div>
         </div>
         {configured&&<div className="cert-card">
           <h2><FileText size={20}/> Toplu sertifika bilgileri</h2>
           <div className="cert-subfields">
             <label className="field"><span>Cihazın sahibi / adresi</span><textarea rows={3} disabled={busy} value={batch.customer??(record.customer||defaults.customer||'')} onChange={e=>setBatchValue('customer',e.target.value)}/></label>
-            <label className="field"><span>Bulunduğu yer (ortak)</span><input disabled={busy} value={batch.location||''} placeholder="Boş: cihaz kodundan ve föyden al" onChange={e=>setBatchValue('location',e.target.value)}/></label>
+            <CertificateLocationPicker label="Bulunduğu yer (ortak)" disabled={busy} value={batch.location??commonAutoPlace} placeholder="Koddan otomatik / listeden seç veya yaz" onChange={v=>setBatchValue('location',v)} onAuto={clearBatchLocation}/>
             <label className="field"><span>Laboratuvara kabul tarihi (isteğe bağlı)</span><input type="date" disabled={busy} value={batch.receiptDate||''} onChange={e=>setBatchValue('receiptDate',e.target.value)}/></label>
           </div>
           {kinds.map(kind=>{
-            const key=firm+'-'+kind,tpl=defaults.templates[key]||{},alternatives=defaults.alternatives[key]||[];
+            const key=firm+'-'+kind,tpl=templateFor(firm,kind,defaults),alternatives=defaults.alternatives[key]||[];
             return <div className="cert-template-block" key={kind}>
               <h3>{kind} · Cihaz ve yöntem bilgileri</h3>
+              {kind==='AOE'&&<p className="cert-muted">İki noktayı 2’li föyden otomatik alır. İmalatçı, model, kapasite/çözünürlük, gerçek referans kütle seti ve iki toleransı kontrol et veya doldur.</p>}
               {tpl.source&&<p className="cert-muted">Örnek şablon: {tpl.source}. Föydeki bilgiler önceliklidir. Kullanılan model ve referansı kontrol et; değişiklikler bu gruba uygulanır.</p>}
               {alternatives.length>0&&<label className="field"><span>Örnek model seçimi</span><select disabled={busy} value={groups[kind]?.preset||''} onChange={e=>{const val=e.target.value;setGroups(prev=>({...prev,[kind]:val?{...alternatives[Number(val)-1],preset:val}:{}}))}}><option value="">Varsayılan örnek / föy</option>{alternatives.map((a,i)=><option value={i+1} key={i}>{a.source} · {a.range}</option>)}</select></label>}
-              <div className="cert-subfields">{[...groupFields,...(firm==='Kerman'?[['deviceType','Cihaz tipi (ör. Digital)']]:[]),...(kind==='DT'?[['emissivity','Emisivite'],...(firm==='Kerman'?[['distance','Lazer ölçüm mesafesi']]:[])]:[])].map(([key,label])=><label key={key} className="field"><span>{label}</span>{key==='reference'||key==='procedure'||key==='method'?<textarea rows={key==='reference'?3:2} disabled={busy} value={groups[kind]?.[key]??tpl[key]??''} onChange={e=>setGroupValue(kind,key,e.target.value)}/>:<input disabled={busy} value={groups[kind]?.[key]??tpl[key]??''} onChange={e=>setGroupValue(kind,key,e.target.value)}/>}</label>)}</div>
+              <div className="cert-subfields">{[...groupFields.map(([k,l])=>[k,kind==='AOE'&&['range','resolution'].includes(k)?l+' (g)':l]),...(kind==='AOE'?AOE_TOLERANCE_FIELDS:[]),...(firm==='Kerman'?[['deviceType','Cihaz tipi (ör. Digital)']]:[]),...(kind==='DT'?[['emissivity','Emisivite'],...(firm==='Kerman'?[['distance','Lazer ölçüm mesafesi']]:[])]:[])].map(([key,label])=><label key={key} className="field"><span>{label}</span>{key==='reference'||key==='procedure'||key==='method'?<textarea rows={key==='reference'?(kind==='AOE'?5:3):2} placeholder={key==='reference'&&kind==='AOE'?referencePlaceholder:undefined} disabled={busy} value={groups[kind]?.[key]??tpl[key]??''} onChange={e=>setGroupValue(kind,key,e.target.value)}/>:<input inputMode={key.startsWith('tolerance')?'decimal':undefined} disabled={busy} value={groups[kind]?.[key]??tpl[key]??''} onChange={e=>setGroupValue(kind,key,e.target.value)}/>}</label>)}</div>
+              {kind==='AOE'&&<p className="cert-muted">Birden fazla referans kütle seti yazacaksan aralarında bir boş satır bırak. Her cihazın toleransını aşağıdaki özel bilgilerden değiştirebilirsin.</p>}
             </div>
           })}
           <div className="cert-template-block">
@@ -152,17 +168,26 @@ export default function Certificates({records,initialRecordId,onBack,onFile}){
             const selectedNow=selected.includes(d.id),cert=baseCerts.find(c=>c.id===d.id)?.cert;
             return <div key={d.id} className={'cert-device-wrap'+(selectedNow?' selected':'')}>
               <label className={'cert-device'+(selectedNow?' selected':'')}><input type="checkbox" disabled={busy} checked={selectedNow} onChange={e=>setSelected(prev=>e.target.checked?[...prev,d.id]:prev.filter(id=>id!==d.id))}/><span><strong>{d.asset}</strong><small>{categoryFor(record,d)} · {dateText(d.date||record.date)}</small></span>{cert&&<small className={cert.missing||cert.invalid||cert.toleranceMissing||certificateHasTD(cert)?'cert-warn':'cert-ok'}>{cert.missing||cert.invalid||cert.toleranceMissing?'Kontrol gerekli':certificateHasTD(cert)?'TD · Tolerans dışı':'Ölçümler tam'}</small>}</label>
-              {cert&&<details className="cert-device-details"><summary>Cihaza özel bilgileri düzenle</summary><div className="cert-subfields">{[['location','Bulunduğu yer','Kullanım yeri'],['manufacturer','İmalatçı','Marka'],['model','Model','Model'],['range','Ölçüm aralığı','Çalışma aralığı'],['resolution','Çözünürlük','Çözünürlük'],['reference','Referans cihaz','Referans']].map(([k,label,field])=><label className="field" key={k}><span>{label}</span><input disabled={busy} value={deviceOverrides[d.id]?.[k]??cert.fields.find(f=>f[0]===field)?.[1]??''} onChange={e=>setDeviceOverrides(prev=>({...prev,[d.id]:{...prev[d.id],[k]:e.target.value}}))}/></label>)}</div></details>}
+              {cert&&<details className="cert-device-details"><summary>Cihaza özel bilgileri düzenle</summary><div className="cert-subfields">
+                <CertificateLocationPicker label="Bulunduğu yer" value={deviceOverrides[d.id]?.location??getField(cert,'Kullanım yeri')} disabled={busy} onChange={v=>setDeviceValue(d.id,'location',v)} onAuto={()=>clearDeviceLocation(d.id)}/>
+                {[['manufacturer','İmalatçı','Marka'],['model','Model','Model'],['range','Ölçüm aralığı','Çalışma aralığı'],['resolution','Çözünürlük','Çözünürlük'],['reference','Referans cihaz','Referans']].map(([k,label,field])=><label className="field" key={k}><span>{label}{cert.category==='AOE'&&['range','resolution'].includes(k)?' (g)':''}</span>{k==='reference'&&cert.category==='AOE'?<textarea rows={5} placeholder={referencePlaceholder} disabled={busy} value={deviceOverrides[d.id]?.[k]??getField(cert,field)} onChange={e=>setDeviceValue(d.id,k,e.target.value)}/>:<input disabled={busy} value={deviceOverrides[d.id]?.[k]??getField(cert,field)} onChange={e=>setDeviceValue(d.id,k,e.target.value)}/>}</label>)}
+                {cert.category==='AOE'&&AOE_TOLERANCE_FIELDS.map(([k,label],i)=><label className="field" key={k}><span>{label} · Ref: {cert.sections[0].rows[i][1]} g</span><input inputMode="decimal" disabled={busy} value={deviceOverrides[d.id]?.[k]??(cert.sections[0].rows[i][4]==='—'?'':cert.sections[0].rows[i][4].replace(/^±/,''))} onChange={e=>setDeviceValue(d.id,k,e.target.value)}/></label>)}
+              </div>{cert.aoeExtra&&<p className="cert-error">AOE için 2’li föy kullan. Fazladan ölçüm satırları sertifikaya alınmaz.</p>}</details>}
+
             </div>
           })}</div>}
         </div>
         {configured&&<div className="cert-card">
           <h2>İmza ve onay</h2>
-          <div className="cert-subfields">
-            <label className="field"><span>Aktif imza profili</span><select aria-label="Aktif imza profili" value={profileId} disabled={busy} onChange={e=>setProfileId(e.target.value)}><option value="">İmzasız taslak</option>{matchingProfiles.map(p=><option key={p.id} value={p.id}>{['MT','DT'].includes(p.category)?p.category:'Firma'} · {p.verifierName} / {p.approverName}</option>)}</select></label>
-            <label className="field"><span>Yayımlandığı tarih</span><input type="date" aria-label="Yayımlandığı tarih" value={issueDate} onChange={e=>setIssueDate(e.target.value)} disabled={busy}/></label>
-          </div>
-          {profile&&<><div className="cert-artwork-preview">{[['Kaşe',profile.seal],['Doğrulamayı yapan',profile.verifier],['Onaylayan',profile.approver]].map(([name,src])=><div key={name}><span>{name}</span><img src={src} alt={name}/></div>)}</div><p className="cert-muted">Şablon: {profile.source}. Görsel imza, elektronik imza değildir.</p><label className="cert-confirm"><input type="checkbox" checked={confirmed} disabled={busy||!eligible} onChange={e=>setConfirmed(e.target.checked)}/><span>Seçili belgelerin ölçüm, çevre şartları, cihaz ve şablon bilgilerini kontrol ettim; bu imza ve kaşeleri bu grupta kullanmaya yetkim var.</span></label>{!eligible&&<p className="cert-muted">İmza için ölçümleri, toleransları, çevre şartlarını, cihaz ve referans bilgilerini ve yayımlanma tarihini tamamla.</p>}</>}
+          {kinds.map(kind=>{
+            const profile=selectedProfiles[kind],choices=profileChoices[kind]||[];
+            return <div className="cert-profile-block" key={kind}>
+              <label className="field"><span>{kind} · Aktif imza profili</span><select aria-label={kind+' aktif imza profili'} value={profile?.id||''} disabled={busy} onChange={e=>setProfileIds(prev=>({...prev,[kind]:e.target.value}))}><option value="">İmzasız taslak</option>{choices.map(p=><option key={p.id} value={p.id}>{p.category} · {p.verifierName} / {p.approverName}</option>)}</select></label>
+              {profile&&<><div className="cert-artwork-preview">{[['Kaşe',profile.seal],['Doğrulamayı yapan',profile.verifier],['Onaylayan',profile.approver]].map(([name,src])=><div key={name}><span>{name}</span><img src={src} alt={name}/></div>)}</div><p className="cert-muted">Şablon: {profile.source}. Görsel imza, elektronik imza değildir.</p></>}
+            </div>;
+          })}
+          <div className="cert-subfields"><label className="field"><span>Yayımlandığı tarih</span><input type="date" aria-label="Yayımlandığı tarih" value={issueDate} onChange={e=>setIssueDate(e.target.value)} disabled={busy}/></label></div>
+          {allProfiles&&<><label className="cert-confirm"><input type="checkbox" checked={confirmed} disabled={busy||!eligible} onChange={e=>setConfirmed(e.target.checked)}/><span>Seçili belgelerin ölçüm, çevre şartları, cihaz ve şablon bilgilerini kontrol ettim; bu imza ve kaşeleri bu grupta kullanmaya yetkim var.</span></label>{!eligible&&<p className="cert-muted">İmza için ölçümleri, toleransları, çevre şartlarını, cihaz ve referans bilgilerini ve yayımlanma tarihini tamamla.</p>}</>}
           <div className="cert-note"><AlertCircle size={17}/><span>{signed?'Yetkili kullanıcı onayıyla şablondaki imza ve kaşe görselleri uygulanacak.':'Onaysız doğrulama taslağı hazırlanır. Eksik bilgiler varsayılmaz.'}</span></div>
         </div>}
       </div>
