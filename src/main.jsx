@@ -17,7 +17,7 @@ import './appearance.css';
 import './workflow.css';
 import './premium.css';
 
-const APP_VERSION='v0.16.3';
+const APP_VERSION='v0.16.4';
 const KEY='foymatik_records_v1';
 const TYPES={
   two:{label:'2’li Föy',name:'2’li ölçüm föyü',cols:3,rows:2,icon:Layers2,description:'Üç cihaz yan yana, standart ölçüm girişleri'},

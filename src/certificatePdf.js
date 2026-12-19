@@ -59,6 +59,11 @@ class Page {
     let actual=size;
     const width=this.width(value,size,style);
     if(width>max)actual=Math.max(5.8,round(size*max/width));
+    // Font metrics can round at fractional sizes. Recheck and step down
+    // rather than rejecting an otherwise valid device ID after one estimate.
+    while(this.width(value,actual,style)>max+.15&&actual>5.8){
+      actual=Math.max(5.8,round(actual-.2));
+    }
     if(this.width(value,actual,style)>max+.15)throw Error(label+' sertifika alanına sığmıyor. Lütfen metni kısalt.');
     this.commands.push({kind:'text',value,x,y,size:actual,style,align,color});
   }
